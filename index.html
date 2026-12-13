@@ -11,6 +11,7 @@
   <script src="api-config.js" defer></script>
   <script src="api.js" defer></script>
   <script src="store.js" defer></script>
+  <script src="moderation.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -172,9 +173,12 @@
         </div>
         <button class="icon-button" type="button" data-close-dialog aria-label="بستن">×</button>
       </div>
-      <p class="demo-notice">این نسخه فقط روی همین مرورگر کار می‌کند؛ آگهی پس از تأیید مدیر نمایش داده می‌شود.</p>
+      <p class="demo-notice">آگهی پس از بررسی مدیر نمایش داده می‌شود؛ در حالت محلی فقط در همین مرورگر می‌ماند.</p>
+      <p class="draft-status" id="draft-status" role="status" aria-live="polite"></p>
       <label class="field-label" for="listing-title">عنوان آگهی</label>
       <input class="field-input" id="listing-title" name="title" maxlength="70" required placeholder="مثلاً صندلی مطالعه سالم">
+      <label class="field-label" for="listing-description">توضیحات کوتاه</label>
+      <textarea class="field-input" id="listing-description" name="description" maxlength="1000" rows="3" placeholder="وضعیت کالا، شرایط امانت یا معاوضه را بنویس. اطلاعات بانکی یا رمز ننویس."></textarea>
       <div class="field-row">
         <div>
           <label class="field-label" for="listing-category">دسته‌بندی</label>
@@ -183,19 +187,39 @@
             <option value="digital">دیجیتال</option>
             <option value="hobby">سرگرمی</option>
             <option value="sport">ورزش</option>
-            <option value="needs">نیازمندی</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="listing-type">نوع واگذاری</label>
+          <select class="field-input" id="listing-type" name="listingType">
+            <option value="sale">فروش</option>
+            <option value="give">بخشش رایگان</option>
+            <option value="loan">امانت / قرض</option>
             <option value="exchange">معاوضه</option>
           </select>
         </div>
+      </div>
+      <div class="field-row">
         <div>
           <label class="field-label" for="listing-price">قیمت (تومان)</label>
           <input class="field-input" id="listing-price" name="price" type="number" min="0" inputmode="numeric" required placeholder="مثلاً ۸۵۰۰۰۰">
         </div>
+        <div>
+          <label class="field-label" for="listing-phone">شماره تماس (اختیاری؛ عمومی می‌شود)</label>
+          <input class="field-input" id="listing-phone" name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="مثلاً ۰۹۱۲...">
+        </div>
       </div>
       <label class="field-label" for="listing-location">محدوده</label>
-      <input class="field-input" id="listing-location" name="location" maxlength="40" required placeholder="مثلاً تهران، مرکز شهر">
-      <label class="field-label" for="listing-image">پیوند عکس (اختیاری)</label>
-      <input class="field-input" id="listing-image" name="imageUrl" type="url" inputmode="url" placeholder="https://...">
+      <input class="field-input" id="listing-location" name="location" maxlength="40" required placeholder="فقط محله یا منطقه؛ آدرس دقیق ننویس">
+      <label class="local-delivery-check"><input name="localDelivery" type="checkbox"> امکان تحویل حضوری در همین محدوده دارم</label>
+      <label class="field-label" for="listing-image-file">عکس آگهی (اختیاری)</label>
+      <input class="field-input image-file-input" id="listing-image-file" name="imageFile" type="file" accept="image/*" capture="environment">
+      <p class="image-upload-help">عکس در گوشی کوچک و بهینه می‌شود. در حالت متصل برای میزبانی امن به Worker فرستاده می‌شود.</p>
+      <img class="upload-preview" id="listing-image-preview" alt="پیش‌نمایش عکس آگهی" hidden>
+      <div class="safety-inline">
+        <b>یادآوری امنیت</b>
+        <span>برای بازدید حضوری در مکان عمومی قرار بگذار؛ پیش از بررسی کالا پولی واریز نکن و رمز یا کد تأیید را به کسی نده.</span>
+      </div>
       <button class="button button-primary submit-listing" type="submit">ثبت آگهی برای بررسی</button>
     </form>
   </dialog>

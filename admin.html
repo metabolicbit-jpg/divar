@@ -12,6 +12,7 @@
   <script src="api-config.js" defer></script>
   <script src="api.js" defer></script>
   <script src="store.js" defer></script>
+  <script src="moderation.js" defer></script>
   <script src="admin.js" defer></script>
 </head>
 <body class="admin-page">
@@ -230,18 +231,34 @@
             <option value="digital">دیجیتال</option>
             <option value="hobby">سرگرمی</option>
             <option value="sport">ورزش</option>
-            <option value="needs">نیازمندی</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="edit-type">نوع واگذاری</label>
+          <select class="field-input" id="edit-type" name="listingType">
+            <option value="sale">فروش</option>
+            <option value="give">بخشش رایگان</option>
+            <option value="loan">امانت / قرض</option>
             <option value="exchange">معاوضه</option>
           </select>
         </div>
+      </div>
+      <div class="field-row">
         <div>
           <label class="field-label" for="edit-price">قیمت (تومان)</label>
           <input class="field-input" id="edit-price" name="price" type="number" min="0" inputmode="numeric" required>
         </div>
+        <div>
+          <label class="field-label" for="edit-phone">شمارهٔ تماس (اختیاری)</label>
+          <input class="field-input" id="edit-phone" name="phone" type="tel" inputmode="tel" maxlength="20">
+        </div>
       </div>
       <label class="field-label" for="edit-location">محدوده</label>
       <input class="field-input" id="edit-location" name="location" maxlength="40" required>
-      <label class="field-label" for="edit-image">پیوند عکس (اختیاری)</label>
+      <label class="local-delivery-check"><input id="edit-local-delivery" name="localDelivery" type="checkbox"> امکان تحویل حضوری در محدوده</label>
+      <label class="field-label" for="edit-description">توضیحات</label>
+      <textarea class="field-input" id="edit-description" name="description" maxlength="1000" rows="3"></textarea>
+      <label class="field-label" for="edit-image">پیوند عکس HTTPS (اختیاری)</label>
       <input class="field-input" id="edit-image" name="imageUrl" type="url">
       <label class="field-label" for="edit-status">وضعیت</label>
       <select class="field-input" id="edit-status" name="status">

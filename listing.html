@@ -33,10 +33,18 @@
         <p class="eyebrow" id="detail-category"></p>
         <h1 id="detail-title"></h1>
         <p class="detail-tag" id="detail-tag"></p>
+        <p class="local-deal-badge" id="detail-local-badge" hidden>معاملهٔ محلی · تحویل حضوری در محدوده</p>
         <p class="detail-location"><span aria-hidden="true">⌖</span> <span id="detail-location-text"></span></p>
         <p class="detail-price" id="detail-price"></p>
-        <p class="detail-safety">پیش از معامله، کالا را حضوری بررسی کن و اطلاعات یا پول را برای افراد ناشناس نفرست.</p>
+        <p class="detail-description" id="detail-description" hidden></p>
+        <section class="detail-safety" aria-labelledby="safety-title">
+          <h2 id="safety-title">چک‌لیست معاملهٔ امن</h2>
+          <label><input type="checkbox"> کالا را پیش از پرداخت حضوری بررسی می‌کنم.</label>
+          <label><input type="checkbox"> برای بازدید در محل عمومی قرار می‌گذارم.</label>
+          <label><input type="checkbox"> پیش از بررسی کالا بیعانه نمی‌پردازم و رمز یا کد تأیید نمی‌دهم.</label>
+        </section>
         <div class="detail-actions">
+          <a class="button button-dark" id="contact-listing" hidden>تماس با آگهی‌دهنده</a>
           <button class="button button-primary" id="share-listing" type="button">اشتراک‌گذاری آگهی</button>
           <a class="button button-dark" href="index.html#listings">دیدن آگهی‌های دیگر</a>
         </div>

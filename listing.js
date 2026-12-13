@@ -32,11 +32,27 @@
     document.title = item.title + ' | هم‌محله';
     document.getElementById('detail-title').textContent = item.title;
     document.getElementById('detail-category').textContent = categories[item.category] || 'آگهی محلی';
-    document.getElementById('detail-tag').textContent = item.tag || 'آگهی محلی';
+    var typeLabels = { give: 'ببخش · رایگان', loan: 'قرض بده · امانت', exchange: 'معاوضه کن' };
+    document.getElementById('detail-tag').textContent = typeLabels[item.listingType] || 'فروشی';
+    document.getElementById('detail-local-badge').hidden = item.localDelivery !== true;
     document.getElementById('detail-location-text').textContent = item.location;
-    document.getElementById('detail-price').textContent = item.price
-      ? number.format(item.price) + ' تومان'
-      : 'توافقی';
+    document.getElementById('detail-price').textContent = item.listingType === 'give'
+      ? 'رایگان'
+      : item.listingType === 'loan'
+        ? 'امانت بدون هزینه'
+        : item.listingType === 'exchange'
+          ? 'معاوضهٔ توافقی'
+          : item.price ? number.format(item.price) + ' تومان' : 'توافقی';
+    var description = document.getElementById('detail-description');
+    description.textContent = item.description || '';
+    description.hidden = !item.description;
+    var contact = document.getElementById('contact-listing');
+    var phone = String(item.phone || '').replace(/[\s()-]/g, '');
+    contact.hidden = !phone;
+    if (phone) {
+      contact.href = 'tel:' + phone;
+      contact.setAttribute('aria-label', 'تماس با آگهی‌دهنده');
+    }
 
     var visual = document.getElementById('detail-visual');
     visual.replaceChildren();
@@ -55,7 +71,7 @@
       addSymbol(visual, item.symbol);
     }
 
-    document.getElementById('share-listing').addEventListener('click', function () {
+    document.getElementById('share-listing').onclick = function () {
       var shareData = {
         title: item.title,
         text: item.title + ' · ' + item.location + ' · ' + (item.price ? number.format(item.price) + ' تومان' : 'توافقی'),
@@ -73,7 +89,7 @@
         '_blank',
         'noopener,noreferrer'
       );
-    }, { once: true });
+    };
 
     status.hidden = true;
     card.hidden = false;

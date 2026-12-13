@@ -296,13 +296,35 @@
     title.textContent = item.title;
     var meta = document.createElement('p');
     meta.className = 'admin-item-meta';
-    meta.textContent = categories[item.category] + ' · ' + item.location + ' · ' +
-      (item.price ? number.format(item.price) + ' تومان' : 'توافقی');
+    var typeLabels = { give: 'ببخش', loan: 'قرض بده', exchange: 'معاوضه کن' };
+    var typeLabel = typeLabels[item.listingType] || 'فروشی';
+    meta.textContent = categories[item.category] + ' · ' + item.location + ' · ' + typeLabel + ' · ' +
+      (item.price ? number.format(item.price) + ' تومان' : 'بدون هزینه');
     var badge = document.createElement('span');
     badge.className = 'admin-item-status';
     badge.dataset.status = item.status;
     badge.textContent = statuses[item.status];
     info.append(title, meta, badge);
+    if (item.localDelivery) {
+      var localBadge = document.createElement('p');
+      localBadge.className = 'local-deal-badge';
+      localBadge.textContent = 'تحویل حضوری در محدوده';
+      info.append(localBadge);
+    }
+    var flagLabels = {
+      possible_duplicate: 'احتمال آگهی تکراری',
+      suspicious_text: 'متن مشکوک یا درخواست اطلاعات حساس',
+      unusual_price: 'قیمت نامتعارف نسبت به آگهی‌های مشابه'
+    };
+    var flags = (Array.isArray(item.reviewFlags) ? item.reviewFlags : []).filter(function (flag) {
+      return flagLabels[flag];
+    });
+    if (flags.length) {
+      var warning = document.createElement('p');
+      warning.className = 'moderation-warning';
+      warning.textContent = 'نیازمند بررسی مدیر: ' + flags.map(function (flag) { return flagLabels[flag]; }).join('، ');
+      info.append(warning);
+    }
     main.append(symbol, info);
 
     var actions = document.createElement('div');
@@ -352,10 +374,22 @@
     if (remoteMode) {
       var item = items.find(function (entry) { return entry.id === id; });
       if (!item) return;
-      Api.request('/api/admin/ads/' + encodeURIComponent(id), authOptions('PATCH', {
+      var flags = Array.isArray(item.reviewFlags) ? item.reviewFlags : [];
+      var warningText = flags.map(function (flag) {
+        return {
+          possible_duplicate: 'احتمال تکراری بودن',
+          suspicious_text: 'وجود عبارت مشکوک یا درخواست اطلاعات حساس',
+          unusual_price: 'نامتعارف بودن قیمت'
+        }[flag];
+      }).filter(Boolean).join('، ');
+      if (status === 'approved' && flags.length &&
+          !window.confirm('هشدارهای این آگهی را بررسی کن: ' + warningText + ' . با وجود هشدارها تأیید شود؟')) return;
+      var changes = {
         status: status,
         tag: status === 'approved' ? 'تأییدشده' : (status === 'rejected' ? 'ردشده' : 'در انتظار بررسی')
-      })).then(function (payload) {
+      };
+      if (status === 'approved' && flags.length) changes.reviewAcknowledged = true;
+      Api.request('/api/admin/ads/' + encodeURIComponent(id), authOptions('PATCH', changes)).then(function (payload) {
         var message = payload.needNotification && payload.needNotification.error
           ? 'وضعیت آگهی ذخیره شد، اما اعلان تطبیق نیاز در ایتا ناموفق بود: ' + payload.needNotification.error
           : payload.matchingNeeds
@@ -372,6 +406,9 @@
       });
       return;
     }
+    var localItem = items.find(function (entry) { return entry.id === id; });
+    if (status === 'approved' && localItem && Array.isArray(localItem.reviewFlags) &&
+        localItem.reviewFlags.length && !window.confirm('این آگهی هشدار بررسی دارد. پس از بررسی، با وجود هشدارها تأیید شود؟')) return;
     var next = items.map(function (entry) {
       if (entry.id !== id) return entry;
       return Object.assign({}, entry, {
@@ -408,11 +445,26 @@
     document.getElementById('editor-title').textContent = item ? 'ویرایش آگهی' : 'آگهی تازه';
     document.getElementById('edit-title').value = item ? item.title : '';
     document.getElementById('edit-category').value = item ? item.category : 'home';
+    document.getElementById('edit-type').value = item ? item.listingType || 'sale' : 'sale';
     document.getElementById('edit-price').value = item ? item.price : '';
+    document.getElementById('edit-phone').value = item ? item.phone || '' : '';
     document.getElementById('edit-location').value = item ? item.location : '';
+    document.getElementById('edit-description').value = item ? item.description || '' : '';
+    document.getElementById('edit-local-delivery').checked = item ? item.localDelivery === true : false;
     document.getElementById('edit-image').value = item ? item.imageUrl || '' : '';
     document.getElementById('edit-status').value = item ? item.status : 'pending';
+    document.getElementById('edit-status').disabled = !item;
+    updateEditorPrice();
     dialog.showModal();
+  }
+
+  function updateEditorPrice() {
+    var price = document.getElementById('edit-price');
+    var isSale = document.getElementById('edit-type').value === 'sale';
+    price.disabled = !isSale;
+    price.required = isSale;
+    if (!isSale) price.value = '0';
+    else if (price.value === '0') price.value = '';
   }
 
   function saveEditor(event) {
@@ -421,10 +473,19 @@
     var title = String(data.get('title') || '').trim();
     var category = String(data.get('category') || 'home');
     var location = String(data.get('location') || '').trim();
-    var price = Number(data.get('price'));
+    var listingType = String(data.get('listingType') || 'sale');
+    var price = listingType === 'sale' ? Number(data.get('price')) : 0;
     var status = String(data.get('status') || 'pending');
     var imageUrl = String(data.get('imageUrl') || '').trim();
+    var phone = String(data.get('phone') || '').trim()
+      .replace(/[۰-۹]/g, function (digit) { return String(digit.charCodeAt(0) - 0x06f0); })
+      .replace(/[٠-٩]/g, function (digit) { return String(digit.charCodeAt(0) - 0x0660); })
+      .replace(/[\s()-]/g, '');
     if (!title || !location || !Number.isFinite(price) || price < 0) return;
+    if (phone && !/^(?:\+98|0098|0)?9\d{9}$/.test(phone)) {
+      showNotice('شمارهٔ تماس باید شمارهٔ همراه معتبر ایران باشد.', true);
+      return;
+    }
     if (imageUrl && !isHttpsUrl(imageUrl)) {
       showNotice('پیوند عکس باید با HTTPS شروع شود.', true);
       return;
@@ -438,6 +499,10 @@
       category: category,
       location: location,
       price: price,
+      listingType: listingType,
+      description: String(data.get('description') || '').trim(),
+      phone: phone,
+      localDelivery: document.getElementById('edit-local-delivery').checked,
       imageUrl: imageUrl,
       symbol: old ? old.symbol : visual.symbol,
       color: old ? old.color : visual.color,
@@ -446,7 +511,17 @@
       createdAt: old ? old.createdAt : Date.now()
     };
 
+    if (!remoteMode) {
+      updated.reviewFlags = window.DivarModeration.flagsFor(updated, items);
+      if (status === 'approved' && updated.reviewFlags.length &&
+          !window.confirm('این آگهی هشدار بررسی دارد. پس از بررسی، با وجود هشدارها تأیید شود؟')) return;
+    }
+
     if (remoteMode) {
+      var flags = old && Array.isArray(old.reviewFlags) ? old.reviewFlags : [];
+      if (status === 'approved' && flags.length &&
+          !window.confirm('این آگهی هشدار بررسی دارد. با وجود هشدارها تأیید شود؟')) return;
+      if (status === 'approved' && flags.length) updated.reviewAcknowledged = true;
       var path = editingId
         ? '/api/admin/ads/' + encodeURIComponent(editingId)
         : '/api/admin/ads';
@@ -524,18 +599,18 @@
         tab.classList.toggle('active', active);
         tab.setAttribute('aria-pressed', String(active));
       });
-      document.querySelectorAll('[data-need-filter]').forEach(function (button) {
-        button.addEventListener('click', function () {
-          needFilter = button.dataset.needFilter;
-          document.querySelectorAll('[data-need-filter]').forEach(function (tab) {
-            var active = tab === button;
-            tab.classList.toggle('active', active);
-            tab.setAttribute('aria-pressed', String(active));
-          });
-          renderNeeds();
-        });
-      });
       render();
+    });
+  });
+  document.querySelectorAll('[data-need-filter]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      needFilter = button.dataset.needFilter;
+      document.querySelectorAll('[data-need-filter]').forEach(function (tab) {
+        var active = tab === button;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-pressed', String(active));
+      });
+      renderNeeds();
     });
   });
   document.querySelectorAll('[data-admin-tab]').forEach(function (button) {
@@ -545,6 +620,7 @@
     button.addEventListener('click', function () { setActiveTab(button.dataset.jumpTab); });
   });
   document.getElementById('admin-search').addEventListener('input', render);
+  document.getElementById('edit-type').addEventListener('change', updateEditorPrice);
   document.getElementById('add-listing').addEventListener('click', function () { openEditor(null); });
   document.getElementById('close-editor').addEventListener('click', function () { dialog.close(); });
   document.getElementById('cancel-editor').addEventListener('click', function () { dialog.close(); });

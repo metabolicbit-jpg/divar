@@ -21,7 +21,8 @@
       typeof item.title === 'string' &&
       CATEGORIES.indexOf(item.category) !== -1 &&
       typeof item.location === 'string' &&
-      (item.imageUrl === undefined || (typeof item.imageUrl === 'string' && isHttpsUrl(item.imageUrl))) &&
+      (item.imageUrl === undefined || item.imageUrl === '' ||
+        (typeof item.imageUrl === 'string' && isSafeImageUrl(item.imageUrl))) &&
       Number.isFinite(item.price) &&
       item.price >= 0 &&
       typeof item.symbol === 'string' &&
@@ -56,6 +57,11 @@
 
   function isHttpsUrl(value) {
     try { return new URL(value).protocol === 'https:'; } catch (error) { return false; }
+  }
+
+  function isSafeImageUrl(value) {
+    return isHttpsUrl(value) ||
+      (value.length <= 1_100_000 && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value));
   }
 
   root.HommahStore = {

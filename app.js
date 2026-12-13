@@ -16,6 +16,7 @@
   var listings = [];
   var needs = [];
   var NEEDS_KEY = 'hommahalli.needs.v1';
+  var DRAFT_KEY = 'hommahalli.listing-draft.v1';
 
   function showNotice(message, isError) {
     notice.textContent = message;
@@ -145,7 +146,8 @@
 
     var tag = document.createElement('span');
     tag.className = 'listing-tag';
-    tag.textContent = item.tag;
+    tag.textContent = item.tag || listingTypeLabel(item.listingType);
+    if (item.localDelivery) tag.textContent += ' · معاملهٔ محلی';
 
     var symbol = document.createElement('span');
     symbol.className = 'visual-emoji';
@@ -178,11 +180,17 @@
 
     var price = document.createElement('p');
     price.className = 'listing-price';
-    price.textContent = item.price ? faNumber.format(item.price) + ' ' : 'توافقی ';
+    price.textContent = item.listingType && item.listingType !== 'sale'
+      ? listingTypeLabel(item.listingType)
+      : item.price ? faNumber.format(item.price) + ' ' : 'توافقی ';
     if (item.price) {
       var currency = document.createElement('small');
       currency.textContent = 'تومان';
       price.append(currency);
+    }
+
+    function listingTypeLabel(type) {
+      return { give: 'ببخش', loan: 'قرض بده', exchange: 'معاوضه کن' }[type] || 'فروشی';
     }
 
     content.append(title, location, price);
@@ -319,9 +327,124 @@
     document.getElementById('listings').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  function isHttpsUrl(value) {
-    try { return new URL(value).protocol === 'https:'; } catch (error) { return false; }
+  function normalizePhone(value) {
+    return String(value || '').replace(/[۰-۹]/g, function (digit) {
+      return String(digit.charCodeAt(0) - 0x06f0);
+    }).replace(/[٠-٩]/g, function (digit) {
+      return String(digit.charCodeAt(0) - 0x0660);
+    }).replace(/[\s()-]/g, '');
   }
+  function updatePriceField() {
+    var price = form.elements.price;
+    var isSale = form.elements.listingType.value === 'sale';
+    price.disabled = !isSale;
+    price.required = isSale;
+    if (!isSale) price.value = '0';
+    else if (price.value === '0') price.value = '';
+  }
+
+  function saveDraft() {
+    var data = new FormData(form);
+    var draft = {};
+    ['title', 'description', 'category', 'listingType', 'price', 'phone', 'location'].forEach(function (name) {
+      draft[name] = String(data.get(name) || '');
+    });
+    draft.localDelivery = form.elements.localDelivery.checked;
+    try {
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      var status = document.getElementById('draft-status');
+      status.textContent = draft.title || draft.description
+        ? 'پیش‌نویس به‌صورت خودکار روی همین دستگاه ذخیره شد؛ عکس را دوباره انتخاب کن.'
+        : '';
+    } catch (error) {
+      showNotice('ذخیرهٔ پیش‌نویس در این دستگاه انجام نشد: ' + error.message, true);
+    }
+  }
+
+  function restoreDraft() {
+    try {
+      var raw = window.localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      var draft = JSON.parse(raw);
+      ['title', 'description', 'category', 'listingType', 'price', 'phone', 'location'].forEach(function (name) {
+        if (typeof draft[name] === 'string' && form.elements[name]) form.elements[name].value = draft[name];
+      });
+      form.elements.localDelivery.checked = draft.localDelivery === true;
+      updatePriceField();
+      document.getElementById('draft-status').textContent =
+        'پیش‌نویس قبلی بازیابی شد؛ عکس انتخاب‌شده ذخیره نشده و باید دوباره انتخاب شود.';
+    } catch (error) {
+      showNotice('پیش‌نویس ذخیره‌شده خوانده نشد: ' + error.message, true);
+    }
+  }
+
+  function prepareImage(file) {
+    return createImageBitmap(file).then(function (bitmap) {
+      var scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      var context = canvas.getContext('2d', { alpha: false });
+      if (!context) throw new Error('آماده‌سازی تصویر در این مرورگر در دسترس نیست.');
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      function encode(source, quality, attempt) {
+        return new Promise(function (resolve, reject) {
+          source.toBlob(function (blob) {
+            if (!blob) {
+              reject(new Error('تبدیل تصویر انجام نشد.'));
+            } else if (blob.size <= 2_000_000) {
+              resolve(blob);
+            } else if (attempt >= 4) {
+              reject(new Error('حجم تصویر پس از فشرده‌سازی بیش از ۲ مگابایت است.'));
+            } else {
+              var smaller = document.createElement('canvas');
+              smaller.width = Math.max(1, Math.round(source.width * 0.8));
+              smaller.height = Math.max(1, Math.round(source.height * 0.8));
+              var smallerContext = smaller.getContext('2d', { alpha: false });
+              if (!smallerContext) {
+                reject(new Error('کاهش اندازهٔ تصویر انجام نشد.'));
+                return;
+              }
+              smallerContext.drawImage(source, 0, 0, smaller.width, smaller.height);
+              resolve(encode(smaller, quality * 0.82, attempt + 1));
+            }
+          }, 'image/webp', quality);
+        });
+      }
+      return encode(canvas, 0.8, 0);
+    }).catch(function (error) {
+      throw new Error('خواندن یا بهینه‌سازی تصویر ناموفق بود: ' + error.message);
+    });
+  }
+
+  function blobAsDataUrl(blob) {
+    if (blob.size > 800_000) {
+      return Promise.reject(new Error('برای ذخیرهٔ محلی، حجم عکس باید کمتر از ۸۰۰ کیلوبایت باشد؛ در حالت Worker سقف ۲ مگابایت است.'));
+    }
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result)); };
+      reader.onerror = function () { reject(new Error('خواندن تصویر در مرورگر ناموفق بود.')); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function uploadImage(blob) {
+    if (!Api || !Api.isConfigured()) return blobAsDataUrl(blob);
+    var body = new FormData();
+    body.append('image', blob, 'listing.webp');
+    return window.fetch(Api.getBaseUrl() + '/api/images', { method: 'POST', body: body })
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (payload) {
+          if (!response.ok || !payload.imageUrl) {
+            throw new Error(payload.error || 'بارگذاری تصویر در Worker ناموفق بود.');
+          }
+          return payload.imageUrl;
+        });
+      });
+  }
+
   searchInput.addEventListener('input', render);
   document.getElementById('featured-prev').addEventListener('click', function () {
     featuredTrack.scrollBy({ left: featuredTrack.clientWidth * (document.documentElement.dir === 'rtl' ? 1 : -1), behavior: 'smooth' });
@@ -351,17 +474,46 @@
     if (event.target === dialog) dialog.close();
   });
 
-  form.addEventListener('submit', function (event) {
+  form.addEventListener('input', saveDraft);
+  form.addEventListener('change', saveDraft);
+  form.elements.listingType.addEventListener('change', function () {
+    updatePriceField();
+    saveDraft();
+  });
+  document.getElementById('listing-image-file').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    var preview = document.getElementById('listing-image-preview');
+    if (!file) {
+      preview.hidden = true;
+      preview.removeAttribute('src');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      showNotice('فقط فایل تصویری انتخاب کن.', true);
+      this.value = '';
+      return;
+    }
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+  });
+  restoreDraft();
+  updatePriceField();
+
+  form.addEventListener('submit', async function (event) {
     event.preventDefault();
     var data = new FormData(form);
     var title = String(data.get('title') || '').trim();
+    var description = String(data.get('description') || '').trim();
     var location = String(data.get('location') || '').trim();
-    var price = Number(data.get('price'));
+    var listingType = String(data.get('listingType') || 'sale');
+    var price = listingType === 'sale' ? Number(data.get('price')) : 0;
     var category = String(data.get('category') || 'home');
-    var imageUrl = String(data.get('imageUrl') || '').trim();
+    var phone = String(data.get('phone') || '').trim();
+    var localDelivery = form.elements.localDelivery.checked;
+    var imageUrl = '';
     if (!title || !location || !Number.isFinite(price) || price < 0) return;
-    if (imageUrl && !isHttpsUrl(imageUrl)) {
-      showNotice('پیوند عکس باید با HTTPS شروع شود.', true);
+    if (phone && !/^(?:\+98|0098|0)?9\d{9}$/.test(normalizePhone(phone))) {
+      showNotice('شمارهٔ تماس باید شمارهٔ همراه معتبر ایران باشد.', true);
       return;
     }
 
@@ -374,12 +526,28 @@
       exchange: { symbol: '⇄', color: '#f1e7d8' }
     };
     var visual = styles[category] || styles.home;
+    var submitButton = form.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    submitButton.textContent = 'در حال آماده‌سازی آگهی…';
+    try {
+      var imageFile = document.getElementById('listing-image-file').files[0];
+      if (imageFile) imageUrl = await uploadImage(await prepareImage(imageFile));
+    } catch (error) {
+      showNotice('ثبت آگهی انجام نشد: ' + error.message, true);
+      submitButton.disabled = false;
+      submitButton.textContent = 'ثبت آگهی برای بررسی';
+      return;
+    }
     var newListing = {
       id: Store.newId(),
       title: title,
       category: category,
       location: location,
       price: price,
+      listingType: listingType,
+      description: description,
+      phone: normalizePhone(phone),
+      localDelivery: localDelivery,
       imageUrl: imageUrl,
       symbol: visual.symbol,
       color: visual.color,
@@ -387,6 +555,9 @@
       status: 'pending',
       createdAt: Date.now()
     };
+    if (!Api || !Api.isConfigured()) {
+      newListing.reviewFlags = window.DivarModeration.flagsFor(newListing, listings);
+    }
 
     if (Api && Api.isConfigured()) {
       Api.request('/api/ads', { method: 'POST', body: newListing })
@@ -399,6 +570,9 @@
           });
           searchInput.value = '';
           form.reset();
+          window.localStorage.removeItem(DRAFT_KEY);
+          document.getElementById('listing-image-preview').hidden = true;
+          updatePriceField();
           dialog.close();
           loadRemoteListings();
           var message = payload.notification && payload.notification.error
@@ -409,6 +583,10 @@
         })
         .catch(function (error) {
           showNotice('آگهی ثبت نشد: ' + error.message, true);
+        })
+        .finally(function () {
+          submitButton.disabled = false;
+          submitButton.textContent = 'ثبت آگهی برای بررسی';
         });
       return;
     }
@@ -418,8 +596,11 @@
       updated.unshift(newListing);
       Store.write(updated);
       listings = updated;
+      window.localStorage.removeItem(DRAFT_KEY);
     } catch (error) {
       showNotice('آگهی ذخیره نشد؛ فضای ذخیره‌سازی مرورگر را بررسی کن.', true);
+      submitButton.disabled = false;
+      submitButton.textContent = 'ثبت آگهی برای بررسی';
       return;
     }
 
@@ -431,6 +612,10 @@
     });
     searchInput.value = '';
     form.reset();
+    document.getElementById('listing-image-preview').hidden = true;
+    updatePriceField();
+    submitButton.disabled = false;
+    submitButton.textContent = 'ثبت آگهی برای بررسی';
     dialog.close();
     render();
     showNotice('آگهی در همین مرورگر ذخیره شد و پس از تأیید مدیر نمایش داده می‌شود.', false);

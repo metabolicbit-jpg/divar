@@ -1,6 +1,8 @@
 const JSONBIN_API = 'https://api.jsonbin.io/v3/b';
 const EITAA_API = 'https://eitaayar.ir/api';
 const MAX_BODY_BYTES = 256_000;
+const MAX_IMAGE_BYTES = 2_000_000;
+const LISTING_TYPES = new Set(['sale', 'give', 'loan', 'exchange']);
 
 const DEFAULT_SETTINGS = {
   siteTitle: 'هم‌محله',
@@ -90,7 +92,7 @@ class HttpError extends Error {
   }
 }
 
-function validateListing(value, allowStatus = true) {
+function validateListing(value, allowStatus = true, allowLegacyCategories = false) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(400, 'اطلاعات آگهی معتبر نیست.');
   }
@@ -98,10 +100,19 @@ function validateListing(value, allowStatus = true) {
   const category = String(value.category || '');
   const location = String(value.location || '').trim();
   const price = Number(value.price);
+  const listingType = String(value.listingType || 'sale');
+  const description = String(value.description || '').trim();
+  const phone = normalizePhone(value.phone);
+  const localDelivery = value.localDelivery === true;
   const imageUrl = String(value.imageUrl || '').trim();
   if (!title || title.length > 70 || !CATEGORIES.has(category) ||
-      !location || location.length > 40 || !Number.isFinite(price) || price < 0) {
-    throw new HttpError(400, 'عنوان، دسته‌بندی، محدوده یا قیمت آگهی معتبر نیست.');
+      (['needs', 'exchange'].includes(category) && !allowLegacyCategories) || !location || location.length > 40 ||
+      !Number.isFinite(price) || price < 0 || !LISTING_TYPES.has(listingType) ||
+      description.length > 1000 ||
+      containsPreciseAddress(`${title} ${location} ${description}`) ||
+      (phone && !/^(?:\+98|0098|0)?9\d{9}$/.test(phone)) ||
+      (listingType !== 'sale' && price !== 0)) {
+    throw new HttpError(400, 'عنوان، دسته‌بندی، محدوده یا قیمت آگهی معتبر نیست؛ نشانی دقیق را وارد نکن.');
   }
   if (imageUrl) {
     try {
@@ -118,13 +129,74 @@ function validateListing(value, allowStatus = true) {
     category,
     location,
     price,
+    listingType,
+    description,
+    phone,
+    localDelivery,
     imageUrl,
     symbol: String(value.symbol || '✿').slice(0, 8),
     color: /^#[0-9a-f]{6}$/i.test(String(value.color || '')) ? value.color : '#e8e4d8',
     tag: String(value.tag || 'در انتظار بررسی').slice(0, 40),
+    reviewFlags: Array.isArray(value.reviewFlags)
+      ? value.reviewFlags.filter((flag) => ['possible_duplicate', 'suspicious_text', 'unusual_price'].includes(flag))
+      : [],
     status,
     createdAt: Number.isFinite(Number(value.createdAt)) ? Number(value.createdAt) : Date.now()
   };
+}
+
+function containsPreciseAddress(value) {
+  return /(?:خیابان|کوچه|بلوار|پلاک|واحد|طبقه|بن\s?بست|آدرس|نشانی|کد\s?پستی|مختصات)|-?\d{1,2}\.\d{4,}\s*[,،]\s*-?\d{1,3}\.\d{4,}/i.test(value);
+}
+
+function normalizePhone(value) {
+  return String(value || '').trim()
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\s()-]/g, '');
+}
+
+function listingReviewFlags(listing, existingAds) {
+  const flags = new Set();
+  const title = normalizeText(listing.title);
+  const titleWords = new Set(title.split(' ').filter((word) => word.length > 1));
+  for (const other of existingAds) {
+    if (other.id === listing.id || other.category !== listing.category || !titleWords.size) continue;
+    const otherWords = new Set(normalizeText(other.title).split(' ').filter((word) => word.length > 1));
+    const intersection = [...titleWords].filter((word) => otherWords.has(word)).length;
+    const similarity = intersection / Math.max(titleWords.size, otherWords.size);
+    if (similarity >= 0.8) {
+      flags.add('possible_duplicate');
+      break;
+    }
+  }
+
+  const combinedText = normalizeText(`${listing.title} ${listing.description}`);
+  if (/(رمز پویا|کد تایید|کد تأیید|رمز عبور|اطلاعات کارت|بیعانه|واریز قبل از|پرداخت قبل از|لینک پرداخت|ارسال کد)/.test(combinedText)) {
+    flags.add('suspicious_text');
+  }
+
+  if (listing.listingType === 'sale' && listing.price > 0) {
+    const referencePrices = existingAds
+      .filter((other) => other.id !== listing.id && other.category === listing.category &&
+        other.listingType === 'sale' && other.status === 'approved' && other.price > 0)
+      .map((other) => other.price)
+      .sort((left, right) => left - right);
+    if (referencePrices.length >= 4) {
+      const middle = Math.floor(referencePrices.length / 2);
+      const median = referencePrices.length % 2
+        ? referencePrices[middle]
+        : (referencePrices[middle - 1] + referencePrices[middle]) / 2;
+      if (listing.price < median * 0.2 || listing.price > median * 5) flags.add('unusual_price');
+    }
+  }
+  return [...flags];
+}
+
+function listingForReview(value, existingAds, allowStatus = true) {
+  const listing = validateListing(value, allowStatus);
+  listing.reviewFlags = listingReviewFlags(listing, existingAds);
+  return listing;
 }
 
 function validateNeed(value, allowStatus = false) {
@@ -217,7 +289,11 @@ async function readStore(env) {
     throw new HttpError(502, 'ساختار دادهٔ JSONBin معتبر نیست؛ رکورد باید شامل آرایهٔ ads باشد.');
   }
   return {
-    ads: record.ads.map((item) => validateListing(item)),
+    ads: record.ads.map((item) => {
+      const listing = validateListing(item, true, true);
+      listing.reviewFlags = Array.isArray(item.reviewFlags) ? item.reviewFlags : [];
+      return listing;
+    }),
     needs: Array.isArray(record.needs) ? record.needs.map((item) => validateNeed(item, true)) : [],
     settings: validateSettings({ ...DEFAULT_SETTINGS, ...(record.settings || {}) })
   };
@@ -283,8 +359,37 @@ async function testImgbb(env) {
   return { connected: true };
 }
 
+async function uploadListingImage(request, env) {
+  if (!env.IMGBB_API_KEY) throw new HttpError(503, 'بارگذاری عکس تا تنظیم کلید imgbb در Worker غیرفعال است.');
+  const contentLength = Number(request.headers.get('Content-Length') || 0);
+  if (contentLength > MAX_IMAGE_BYTES + 16_384) throw new HttpError(413, 'حجم عکس بیش از ۲ مگابایت است.');
+  const form = await request.formData();
+  const file = form.get('image');
+  if (!(file instanceof File) || file.type !== 'image/webp' || file.size === 0 || file.size > MAX_IMAGE_BYTES) {
+    throw new HttpError(400, 'فقط عکس WebP معتبر با حجم حداکثر ۲ مگابایت پذیرفته می‌شود.');
+  }
+  const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (signature.length < 12 ||
+      String.fromCharCode(...signature.slice(0, 4)) !== 'RIFF' ||
+      String.fromCharCode(...signature.slice(8, 12)) !== 'WEBP') {
+    throw new HttpError(400, 'محتوای فایل با قالب عکس WebP مطابقت ندارد.');
+  }
+  const imageForm = new FormData();
+  imageForm.set('image', file, 'listing.webp');
+  const response = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(env.IMGBB_API_KEY)}`, {
+    method: 'POST',
+    body: imageForm
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.success !== true || !payload.data || typeof payload.data.url !== 'string') {
+    throw new HttpError(502, `بارگذاری عکس ناموفق بود (HTTP ${response.status}).`);
+  }
+  return { imageUrl: payload.data.url };
+}
+
 function listingMessage(item) {
-  return `${item.title}\n${item.location} · ${item.price ? `${item.price} تومان` : 'توافقی'}\n${item.tag}`;
+  const typeLabel = { sale: 'فروشی', give: 'رایگان', loan: 'امانت', exchange: 'معاوضه' }[item.listingType] || 'فروشی';
+  return `${item.title} (${typeLabel})\n${item.location} · ${item.price ? `${item.price} تومان` : 'بدون هزینه'}\n${item.tag}`;
 }
 
 async function handle(request, env) {
@@ -311,13 +416,13 @@ async function handle(request, env) {
 
   if (path === '/api/ads' && method === 'POST') {
     const value = await readJson(request);
-    const ad = validateListing({
+    const store = await readStore(env);
+    const ad = listingForReview({
       ...value,
       id: crypto.randomUUID(),
       status: 'pending',
       tag: 'در انتظار بررسی'
-    }, false);
-    const store = await readStore(env);
+    }, store.ads, false);
     store.ads.unshift(ad);
     await writeStore(env, store);
     let notification = { sent: false };
@@ -333,6 +438,10 @@ async function handle(request, env) {
       }
     }
     return json({ ad, notification }, 201);
+  }
+
+  if (path === '/api/images' && method === 'POST') {
+    return json(await uploadListingImage(request, env), 201);
   }
 
   if (path === '/api/needs' && method === 'GET') {
@@ -441,8 +550,8 @@ async function handle(request, env) {
 
     if (path === '/api/admin/ads' && method === 'POST') {
       const value = await readJson(request);
-      const ad = validateListing(value);
       const store = await readStore(env);
+      const ad = listingForReview({ ...value, status: 'pending', tag: 'در انتظار بررسی' }, store.ads);
       store.ads.unshift(ad);
       await writeStore(env, store);
       return json({ ad }, 201);
@@ -469,7 +578,16 @@ async function handle(request, env) {
         return json({ deleted: true });
       }
       const previousStatus = store.ads[index].status;
-      const updated = validateListing({ ...store.ads[index], ...(await readJson(request)), id });
+      const changes = await readJson(request);
+      const updated = listingForReview({
+        ...store.ads[index],
+        ...changes,
+        id
+      }, store.ads);
+      if (updated.status === 'approved' && updated.reviewFlags.length &&
+          changes.reviewAcknowledged !== true) {
+        throw new HttpError(409, 'برای انتشار، هشدارهای آگهی را بررسی و تأیید کن.');
+      }
       store.ads[index] = updated;
       await writeStore(env, store);
       let publication = null;

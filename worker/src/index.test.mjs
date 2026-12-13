@@ -34,7 +34,9 @@ function setup(initial = {}) {
       return Response.json({ record });
     }
     if (url.hostname === 'eitaayar.ir') return Response.json({ ok: true });
-    if (url.hostname === 'api.imgbb.com') return Response.json({ success: true });
+    if (url.hostname === 'api.imgbb.com') {
+      return Response.json({ success: true, data: { url: 'https://i.ibb.co/example/listing.webp' } });
+    }
     throw new Error('Unexpected mocked request');
   };
   return {
@@ -181,7 +183,7 @@ test('imgbb integration test uses its secret server-side and reports no credenti
   assert.equal(context.requests[0].url.searchParams.get('key'), 'test-imgbb-secret');
 });
 
-test('listing image URLs require HTTPS and expanded categories are accepted', async () => {
+test('listing image URLs require HTTPS and request-only categories are rejected', async () => {
   const context = setup();
   const invalid = await worker.fetch(request('/api/ads', 'POST', {
     title: 'مورد نیاز',
@@ -192,15 +194,147 @@ test('listing image URLs require HTTPS and expanded categories are accepted', as
   }), context.env);
   assert.equal(invalid.status, 400);
 
-  const valid = await worker.fetch(request('/api/ads', 'POST', {
+  const invalidCategory = await worker.fetch(request('/api/ads', 'POST', {
     title: 'مورد نیاز',
     category: 'needs',
     location: 'شیراز',
-    price: 0,
-    imageUrl: 'https://example.com/image.jpg'
+    price: 0
   }), context.env);
-  assert.equal(valid.status, 201);
-  assert.equal((await valid.json()).ad.category, 'needs');
+  assert.equal(invalidCategory.status, 400);
+  const legacyExchangeCategory = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'مورد معاوضه',
+    category: 'exchange',
+    location: 'شیراز',
+    listingType: 'exchange',
+    price: 0
+  }), context.env);
+  assert.equal(legacyExchangeCategory.status, 400);
+});
+
+test('legacy needs-category listings remain readable but new exact-address listings are rejected', async () => {
+  const context = setup({
+    ads: [{
+      id: 'legacy',
+      title: 'آگهی قدیمی',
+      category: 'needs',
+      location: 'شیراز',
+      price: 0,
+      status: 'approved'
+    }]
+  });
+  const publicResponse = await worker.fetch(request('/api/ads'), context.env);
+  assert.equal(publicResponse.status, 200);
+  assert.equal((await publicResponse.json()).ads[0].category, 'needs');
+
+  const address = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'کالای سالم',
+    category: 'home',
+    location: 'شیراز، خیابان نمونه، پلاک ۱۲',
+    price: 10
+  }), context.env);
+  assert.equal(address.status, 400);
+});
+
+test('give, loan and exchange listing types require zero price', async () => {
+  const context = setup();
+  const created = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'کتاب‌های کودک',
+    category: 'hobby',
+    location: 'تهران، محلهٔ مرکزی',
+    listingType: 'loan',
+    price: 0,
+    phone: '۰۹۱۲۳۴۵۶۷۸۹',
+    localDelivery: true
+  }), context.env);
+  const payload = await created.json();
+  assert.equal(created.status, 201);
+  assert.equal(payload.ad.listingType, 'loan');
+  assert.equal(payload.ad.phone, '09123456789');
+  assert.equal(payload.ad.localDelivery, true);
+
+  const exchange = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'کتاب در ازای ابزار',
+    category: 'hobby',
+    location: 'تهران',
+    listingType: 'exchange',
+    price: 0
+  }), context.env);
+  assert.equal(exchange.status, 201);
+  assert.equal((await exchange.json()).ad.listingType, 'exchange');
+
+  const invalidPrice = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'کتاب‌های کودک',
+    category: 'hobby',
+    location: 'تهران',
+    listingType: 'give',
+    price: 100
+  }), context.env);
+  assert.equal(invalidPrice.status, 400);
+});
+
+test('suspicious and duplicate listing flags require explicit acknowledgement before approval', async () => {
+  const context = setup({
+    ads: [{
+      id: 'existing',
+      title: 'دوچرخه کوهستان سالم',
+      category: 'sport',
+      location: 'شیراز',
+      price: 1000,
+      listingType: 'sale',
+      status: 'approved'
+    }, ...[1, 2, 3].map((id) => ({
+      id: 'reference-' + id,
+      title: 'مورد ورزشی ' + id,
+      category: 'sport',
+      location: 'شیراز',
+      price: 1000,
+      listingType: 'sale',
+      status: 'approved'
+    }))]
+  });
+  const created = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'دوچرخه کوهستان سالم',
+    description: 'برای ارسال کد تایید بیعانه واریز کنید',
+    category: 'sport',
+    location: 'شیراز',
+    price: 10000
+  }), context.env);
+  const { ad } = await created.json();
+  assert.equal(created.status, 201);
+  assert.deepEqual(ad.reviewFlags.sort(), ['possible_duplicate', 'suspicious_text', 'unusual_price']);
+
+  const authorization = 'Bearer a-secure-test-password';
+  const denied = await worker.fetch(request(
+    '/api/admin/ads/' + encodeURIComponent(ad.id),
+    'PATCH',
+    { status: 'approved' },
+    authorization
+  ), context.env);
+  assert.equal(denied.status, 409);
+
+  const acknowledged = await worker.fetch(request(
+    '/api/admin/ads/' + encodeURIComponent(ad.id),
+    'PATCH',
+    { status: 'approved', reviewAcknowledged: true },
+    authorization
+  ), context.env);
+  assert.equal(acknowledged.status, 200);
+});
+
+test('listing image upload validates WebP signature and returns a hosted HTTPS URL', async () => {
+  const context = setup();
+  context.env.IMGBB_API_KEY = 'test-imgbb-secret';
+  const form = new FormData();
+  form.set('image', new Blob([
+    new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
+  ], { type: 'image/webp' }), 'listing.webp');
+  const response = await worker.fetch(new Request('https://worker.example/api/images', {
+    method: 'POST',
+    headers: { Origin: 'https://metabolicbit-jpg.github.io' },
+    body: form
+  }), context.env);
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { imageUrl: 'https://i.ibb.co/example/listing.webp' });
 });
 
 test('public need requests stay pending until admin approval and public responses omit private fields', async () => {
