@@ -1,25 +1,34 @@
 (function () {
   'use strict';
 
-  var listings = [
-    { title: 'دوچرخهٔ شهری سبک و سالم', category: 'sport', location: 'تهران، مرکز شهر', price: 4850000, symbol: '🚲', color: '#e4eee1', tag: 'تمیز و سالم' },
-    { title: 'چراغ مطالعهٔ مینیمال', category: 'home', location: 'تهران، شرق', price: 620000, symbol: '💡', color: '#f4ead5', tag: 'کم‌کارکرد' },
-    { title: 'هدفون بی‌سیم، همراه با جعبه', category: 'digital', location: 'تهران، غرب', price: 1750000, symbol: '🎧', color: '#e7e8f2', tag: 'با جعبه' },
-    { title: 'مجموعه کتاب‌های داستانی', category: 'hobby', location: 'تهران، شمال', price: 390000, symbol: '📚', color: '#f3e3df', tag: 'خوانده‌شده' },
-    { title: 'صندلی چوبی برای اتاق کار', category: 'home', location: 'کرج، مرکز', price: 1280000, symbol: '🪑', color: '#e8e4d8', tag: 'ساخت محکم' },
-    { title: 'توپ تمرینی در وضعیت خوب', category: 'sport', location: 'شیراز، معالی‌آباد', price: 540000, symbol: '⚽', color: '#e1eee9', tag: 'استفاده کم' },
-    { title: 'پایهٔ رومیزی نگهدارندهٔ موبایل', category: 'digital', location: 'اصفهان، مرکز', price: 210000, symbol: '📱', color: '#e4e9ec', tag: 'کاربردی' },
-    { title: 'گلدان سرامیکی دست‌ساز', category: 'hobby', location: 'رشت، گلسار', price: 330000, symbol: '🪴', color: '#e9eadb', tag: 'دست‌ساز' }
-  ];
-
+  var Store = window.HommahStore;
   var grid = document.getElementById('listing-grid');
   var searchInput = document.getElementById('search-input');
   var resultsCount = document.getElementById('results-count');
   var emptyState = document.getElementById('empty-state');
   var dialog = document.getElementById('listing-dialog');
   var form = document.getElementById('listing-form');
+  var notice = document.getElementById('site-notice');
   var activeCategory = 'all';
   var faNumber = new Intl.NumberFormat('fa-IR');
+  var listings = [];
+
+  function showNotice(message, isError) {
+    notice.textContent = message;
+    notice.classList.toggle('error', !!isError);
+    notice.hidden = false;
+  }
+
+  function reloadListings() {
+    try {
+      listings = Store.read();
+      return true;
+    } catch (error) {
+      listings = [];
+      showNotice('داده‌های محلی خوانده نشدند. فضای ذخیره‌سازی مرورگر را بررسی کن.', true);
+      return false;
+    }
+  }
 
   function makeCard(item) {
     var card = document.createElement('article');
@@ -47,8 +56,10 @@
 
     var location = document.createElement('p');
     location.className = 'listing-location';
-    location.innerHTML = '<span aria-hidden="true">⌖</span>';
-    location.append(document.createTextNode(item.location));
+    var pin = document.createElement('span');
+    pin.setAttribute('aria-hidden', 'true');
+    pin.textContent = '⌖';
+    location.append(pin, document.createTextNode(item.location));
 
     var price = document.createElement('p');
     price.className = 'listing-price';
@@ -69,7 +80,7 @@
     var filtered = listings.filter(function (item) {
       var categoryMatches = activeCategory === 'all' || item.category === activeCategory;
       var textMatches = !query || (item.title + ' ' + item.location + ' ' + item.tag).toLocaleLowerCase('fa').includes(query);
-      return categoryMatches && textMatches;
+      return item.status === 'approved' && categoryMatches && textMatches;
     });
 
     grid.replaceChildren();
@@ -77,6 +88,9 @@
     resultsCount.textContent = faNumber.format(filtered.length) + ' آگهی';
     emptyState.hidden = filtered.length !== 0;
   }
+
+  reloadListings();
+  render();
 
   document.querySelectorAll('[data-category]').forEach(function (button) {
     button.addEventListener('click', function () {
@@ -106,6 +120,7 @@
   dialog.addEventListener('click', function (event) {
     if (event.target === dialog) dialog.close();
   });
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     var data = new FormData(form);
@@ -122,15 +137,27 @@
       sport: { symbol: '⚽', color: '#e1eee9' }
     };
     var visual = styles[category] || styles.home;
-    listings.unshift({
-      title: title,
-      category: category,
-      location: location,
-      price: price,
-      symbol: visual.symbol,
-      color: visual.color,
-      tag: 'آگهی جدید'
-    });
+    try {
+      var updated = Store.read();
+      updated.unshift({
+        id: Store.newId(),
+        title: title,
+        category: category,
+        location: location,
+        price: price,
+        symbol: visual.symbol,
+        color: visual.color,
+        tag: 'در انتظار بررسی',
+        status: 'pending',
+        createdAt: Date.now()
+      });
+      Store.write(updated);
+      listings = updated;
+    } catch (error) {
+      showNotice('آگهی ذخیره نشد؛ فضای ذخیره‌سازی مرورگر را بررسی کن.', true);
+      return;
+    }
+
     activeCategory = 'all';
     document.querySelectorAll('[data-category]').forEach(function (chip) {
       var selected = chip.dataset.category === 'all';
@@ -141,8 +168,13 @@
     form.reset();
     dialog.close();
     render();
+    showNotice('آگهی در همین مرورگر ذخیره شد و پس از تأیید مدیر نمایش داده می‌شود.', false);
     document.getElementById('listings').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  render();
+  window.addEventListener('storage', function (event) {
+    if (event.key === Store.key) {
+      if (reloadListings()) render();
+    }
+  });
 })();

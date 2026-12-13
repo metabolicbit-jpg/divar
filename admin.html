@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#f5f7f4">
+  <title>پنل نمونه | هم‌محله</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <script src="store.js" defer></script>
+  <script src="admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <header class="site-header admin-header">
+    <a class="brand" href="index.html" aria-label="بازگشت به هم‌محله">
+      <span class="brand-mark" aria-hidden="true">هـ</span>
+      <span>هم‌محله</span>
+    </a>
+    <div class="admin-header-title">
+      <span class="eyebrow">مدیریت آگهی‌ها</span>
+      <h1>پنل نمونه</h1>
+    </div>
+    <a class="button button-dark" href="index.html">دیدن سایت</a>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-warning" role="note">
+      <span class="warning-icon" aria-hidden="true">!</span>
+      <p><b>نسخهٔ نمایشی و محلی</b><br>اطلاعات فقط در حافظهٔ همین مرورگر ذخیره می‌شود. این صفحه رمز ندارد و برای مدیریت عمومی یا اطلاعات واقعی امن نیست.</p>
+    </section>
+
+    <div class="admin-notice" id="admin-notice" role="status" aria-live="polite" hidden></div>
+
+    <section class="admin-stats" aria-label="خلاصهٔ آگهی‌ها">
+      <article class="stat-card"><span>همهٔ آگهی‌ها</span><b id="count-all">۰</b></article>
+      <article class="stat-card pending-stat"><span>در انتظار بررسی</span><b id="count-pending">۰</b></article>
+      <article class="stat-card approved-stat"><span>تأییدشده</span><b id="count-approved">۰</b></article>
+      <article class="stat-card rejected-stat"><span>ردشده</span><b id="count-rejected">۰</b></article>
+    </section>
+
+    <section class="admin-list-section" aria-labelledby="admin-list-title">
+      <div class="admin-section-heading">
+        <div>
+          <p class="eyebrow">بازبینی و ویرایش</p>
+          <h2 id="admin-list-title">آگهی‌ها</h2>
+        </div>
+        <button class="button button-primary" type="button" id="add-listing">＋ آگهی تازه</button>
+      </div>
+      <div class="admin-filters" role="group" aria-label="فیلتر وضعیت">
+        <button class="filter-button active" type="button" data-filter="all" aria-pressed="true">همه</button>
+        <button class="filter-button" type="button" data-filter="pending" aria-pressed="false">در انتظار</button>
+        <button class="filter-button" type="button" data-filter="approved" aria-pressed="false">تأییدشده</button>
+        <button class="filter-button" type="button" data-filter="rejected" aria-pressed="false">ردشده</button>
+      </div>
+      <div class="admin-list" id="admin-list"></div>
+      <p class="admin-empty" id="admin-empty" hidden>در این بخش آگهی‌ای وجود ندارد.</p>
+    </section>
+  </main>
+
+  <dialog class="listing-dialog" id="admin-dialog" aria-labelledby="editor-title">
+    <form class="dialog-form" id="editor-form">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">ویرایش اطلاعات نمایشی</p>
+          <h2 id="editor-title">آگهی تازه</h2>
+        </div>
+        <button class="icon-button" type="button" id="close-editor" aria-label="بستن">×</button>
+      </div>
+      <label class="field-label" for="edit-title">عنوان آگهی</label>
+      <input class="field-input" id="edit-title" name="title" maxlength="70" required>
+      <div class="field-row">
+        <div>
+          <label class="field-label" for="edit-category">دسته‌بندی</label>
+          <select class="field-input" id="edit-category" name="category">
+            <option value="home">خانه و زندگی</option>
+            <option value="digital">دیجیتال</option>
+            <option value="hobby">سرگرمی</option>
+            <option value="sport">ورزش</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="edit-price">قیمت (تومان)</label>
+          <input class="field-input" id="edit-price" name="price" type="number" min="0" inputmode="numeric" required>
+        </div>
+      </div>
+      <label class="field-label" for="edit-location">محدوده</label>
+      <input class="field-input" id="edit-location" name="location" maxlength="40" required>
+      <label class="field-label" for="edit-status">وضعیت</label>
+      <select class="field-input" id="edit-status" name="status">
+        <option value="pending">در انتظار بررسی</option>
+        <option value="approved">تأییدشده</option>
+        <option value="rejected">ردشده</option>
+      </select>
+      <div class="dialog-actions">
+        <button class="button button-quiet" type="button" id="cancel-editor">انصراف</button>
+        <button class="button button-primary" type="submit">ذخیره در همین مرورگر</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

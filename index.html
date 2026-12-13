@@ -6,7 +6,9 @@
   <meta name="theme-color" content="#f5f7f4">
   <meta name="description" content="هم‌محله، نمونه‌ای مستقل برای پیدا کردن و ثبت آگهی‌های محلی.">
   <title>هم‌محله | بازار آگهی‌های محلی</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <script src="store.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -47,6 +49,7 @@
         <span class="art-spark spark-two">✦</span>
       </div>
     </section>
+    <p class="site-notice" id="site-notice" role="status" aria-live="polite" hidden></p>
 
     <section class="categories-section" aria-labelledby="categories-title">
       <div class="section-heading compact-heading">
@@ -91,6 +94,7 @@
   <footer class="site-footer">
     <a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true">هـ</span><span>هم‌محله</span></a>
     <p>یک نمونهٔ مستقل برای آگهی‌های محلی</p>
+    <a class="footer-admin-link" href="admin.html">پنل مدیریتِ نمونه</a>
     <span class="footer-note">ساخته‌شده برای شروع، آمادهٔ رشد</span>
   </footer>
 
@@ -103,7 +107,7 @@
         </div>
         <button class="icon-button" type="button" data-close-dialog aria-label="بستن">×</button>
       </div>
-      <p class="demo-notice">این فرم فقط پیش‌نمایش است؛ آگهی در سرور ذخیره نمی‌شود.</p>
+      <p class="demo-notice">این نسخه فقط روی همین مرورگر کار می‌کند؛ آگهی پس از تأیید مدیر نمایش داده می‌شود.</p>
       <label class="field-label" for="listing-title">عنوان آگهی</label>
       <input class="field-input" id="listing-title" name="title" maxlength="70" required placeholder="مثلاً صندلی مطالعه سالم">
       <div class="field-row">
