@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#f5f7f4">
-  <title>پنل نمونه | هم‌محله</title>
+  <title>پنل مدیریت | هم‌محله</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
+  <script src="api-config.js" defer></script>
+  <script src="api.js" defer></script>
   <script src="store.js" defer></script>
   <script src="admin.js" defer></script>
 </head>
@@ -20,27 +22,98 @@
     </a>
     <div class="admin-header-title">
       <span class="eyebrow">مدیریت آگهی‌ها</span>
-      <h1>پنل نمونه</h1>
+      <h1>پنل مدیریت</h1>
     </div>
     <a class="button button-dark" href="index.html">دیدن سایت</a>
   </header>
 
   <main class="admin-main">
-    <section class="admin-warning" role="note">
+    <section class="admin-warning" id="admin-warning" role="note">
       <span class="warning-icon" aria-hidden="true">!</span>
       <p><b>نسخهٔ نمایشی و محلی</b><br>اطلاعات فقط در حافظهٔ همین مرورگر ذخیره می‌شود. این صفحه رمز ندارد و برای مدیریت عمومی یا اطلاعات واقعی امن نیست.</p>
     </section>
 
+    <section class="api-connection-card" id="api-connection">
+      <div>
+        <p class="eyebrow">اتصال امن به Worker</p>
+        <h2>پیکربندی سرویس</h2>
+        <p class="settings-help">نشانی Worker فقط در همین مرورگر ذخیره می‌شود. برای اتصال عمومی سایت، نشانی را در فایل <code>api-config.js</code> هم تنظیم و منتشر کن.</p>
+      </div>
+      <form class="api-url-form" id="api-url-form">
+        <label class="field-label" for="api-base-url">نشانی Cloudflare Worker</label>
+        <input class="field-input" id="api-base-url" type="url" inputmode="url" placeholder="https://hommahalli-api.example.workers.dev">
+        <div class="dialog-actions">
+          <button class="button button-primary" type="submit">اتصال در این مرورگر</button>
+          <button class="button button-quiet" id="clear-api-url" type="button">بازگشت به نسخهٔ محلی</button>
+        </div>
+      </form>
+      <p class="api-connection-status" id="api-connection-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="remote-login-card" id="remote-login" hidden>
+      <div>
+        <p class="eyebrow">مدیریت مشترک</p>
+        <h2>ورود مدیر</h2>
+        <p class="settings-help">رمز فقط تا زمان بستن یا تازه‌سازی این صفحه در حافظه می‌ماند.</p>
+      </div>
+      <form id="remote-login-form">
+        <label class="field-label" for="remote-password">رمز مدیریت Worker</label>
+        <input class="field-input" id="remote-password" type="password" minlength="12" autocomplete="current-password" required>
+        <button class="button button-primary" type="submit">ورود</button>
+      </form>
+    </section>
+
+    <section class="integration-settings" id="integration-settings" hidden>
+      <div class="admin-section-heading">
+        <div>
+          <p class="eyebrow">تنظیمات سایت و پیام‌رسان</p>
+          <h2>اتصال ایتا و JSONBin</h2>
+        </div>
+        <button class="button button-quiet" id="remote-logout" type="button">خروج امن</button>
+      </div>
+      <p class="settings-help">توکن ایتا، کلید JSONBin و رمز مدیریت در Cloudflare Worker نگهداری می‌شوند و هرگز در این صفحه یا مخزن ذخیره نمی‌شوند. شناسهٔ کانال/گروه را از پنل ایتایار بگیر و مطمئن شو ربات ایتایار اجازهٔ ارسال پیام دارد.</p>
+      <div class="integration-status" id="integration-status" aria-live="polite"></div>
+      <div class="integration-actions">
+        <button class="button button-quiet" id="test-jsonbin" type="button">آزمایش اتصال JSONBin</button>
+        <button class="button button-quiet" id="test-eitaa" type="button">ارسال پیام آزمایشی ایتا</button>
+      </div>
+      <form class="settings-form" id="settings-form">
+        <label class="field-label" for="setting-site-title">عنوان سایت</label>
+        <input class="field-input" id="setting-site-title" name="siteTitle" maxlength="50" required>
+        <label class="field-label" for="setting-welcome">پیام خوش‌آمدگویی</label>
+        <textarea class="field-input" id="setting-welcome" name="welcomeMessage" maxlength="240" rows="3"></textarea>
+        <label class="field-label" for="setting-eitaa-link">پیوند عمومی کانال ایتا</label>
+        <input class="field-input" id="setting-eitaa-link" name="eitaaLink" type="url" placeholder="https://eitaa.com/channel_name">
+        <div class="field-row">
+          <div>
+            <label class="field-label" for="setting-eitaa-chat">شناسهٔ کانال ایتا</label>
+            <input class="field-input" id="setting-eitaa-chat" name="eitaaChatId" maxlength="100">
+          </div>
+          <div>
+            <label class="field-label" for="setting-eitaa-group">شناسهٔ گروه ایتا</label>
+            <input class="field-input" id="setting-eitaa-group" name="eitaaGroupId" maxlength="100">
+          </div>
+        </div>
+        <div class="settings-checks">
+          <label><input type="checkbox" name="eitaaToChannel"> انتشار آگهی تأییدشده در کانال</label>
+          <label><input type="checkbox" name="eitaaToGroup"> انتشار آگهی تأییدشده در گروه</label>
+          <label><input type="checkbox" name="notifyNewAds"> اطلاع به گروه هنگام ثبت آگهی تازه</label>
+          <label><input type="checkbox" name="autoPostApproved"> انتشار خودکار پس از تأیید مدیر</label>
+        </div>
+        <button class="button button-primary" type="submit">ذخیرهٔ تنظیمات</button>
+      </form>
+    </section>
+
     <div class="admin-notice" id="admin-notice" role="status" aria-live="polite" hidden></div>
 
-    <section class="admin-stats" aria-label="خلاصهٔ آگهی‌ها">
+    <section class="admin-stats" data-remote-private aria-label="خلاصهٔ آگهی‌ها">
       <article class="stat-card"><span>همهٔ آگهی‌ها</span><b id="count-all">۰</b></article>
       <article class="stat-card pending-stat"><span>در انتظار بررسی</span><b id="count-pending">۰</b></article>
       <article class="stat-card approved-stat"><span>تأییدشده</span><b id="count-approved">۰</b></article>
       <article class="stat-card rejected-stat"><span>ردشده</span><b id="count-rejected">۰</b></article>
     </section>
 
-    <section class="admin-list-section" aria-labelledby="admin-list-title">
+    <section class="admin-list-section" data-remote-private aria-labelledby="admin-list-title">
       <div class="admin-section-heading">
         <div>
           <p class="eyebrow">بازبینی و ویرایش</p>
@@ -59,7 +132,7 @@
     </section>
   </main>
 
-  <dialog class="listing-dialog" id="admin-dialog" aria-labelledby="editor-title">
+  <dialog class="listing-dialog" id="admin-dialog" data-remote-private aria-labelledby="editor-title">
     <form class="dialog-form" id="editor-form">
       <div class="dialog-heading">
         <div>

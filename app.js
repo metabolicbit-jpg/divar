@@ -2,6 +2,7 @@
   'use strict';
 
   var Store = window.HommahStore;
+  var Api = window.DivarApi;
   var grid = document.getElementById('listing-grid');
   var searchInput = document.getElementById('search-input');
   var resultsCount = document.getElementById('results-count');
@@ -28,6 +29,45 @@
       showNotice('داده‌های محلی خوانده نشدند. فضای ذخیره‌سازی مرورگر را بررسی کن.', true);
       return false;
     }
+  }
+
+  function loadRemoteListings() {
+    Api.request('/api/ads')
+      .then(function (payload) {
+        if (!Array.isArray(payload.ads)) throw new Error('پاسخ آگهی‌های Worker معتبر نیست.');
+        listings = payload.ads;
+        render();
+      })
+      .catch(function (error) {
+        listings = [];
+        render();
+        showNotice('دریافت آگهی‌ها از سرور ناموفق بود: ' + error.message, true);
+      });
+  }
+
+  function loadSiteSettings() {
+    Api.request('/api/site')
+      .then(function (settings) {
+        var title = String(settings.siteTitle || '').trim();
+        if (title) {
+          document.title = title + ' | بازار آگهی‌های محلی';
+          document.querySelectorAll('.brand span:last-child').forEach(function (element) {
+            element.textContent = title;
+          });
+        }
+        var welcome = document.getElementById('welcome-message');
+        if (settings.welcomeMessage) welcome.textContent = settings.welcomeMessage;
+        var eitaaLink = document.getElementById('footer-eitaa');
+        if (settings.eitaaLink) {
+          eitaaLink.href = settings.eitaaLink;
+          eitaaLink.target = '_blank';
+          eitaaLink.rel = 'noopener noreferrer';
+          eitaaLink.hidden = false;
+        }
+      })
+      .catch(function (error) {
+        showNotice('دریافت تنظیمات سایت از سرور ناموفق بود: ' + error.message, true);
+      });
   }
 
   function makeCard(item) {
@@ -89,8 +129,13 @@
     emptyState.hidden = filtered.length !== 0;
   }
 
-  reloadListings();
-  render();
+  if (Api && Api.isConfigured()) {
+    loadRemoteListings();
+    loadSiteSettings();
+  } else {
+    reloadListings();
+    render();
+  }
 
   document.querySelectorAll('[data-category]').forEach(function (button) {
     button.addEventListener('click', function () {
@@ -137,20 +182,47 @@
       sport: { symbol: '⚽', color: '#e1eee9' }
     };
     var visual = styles[category] || styles.home;
+    var newListing = {
+      id: Store.newId(),
+      title: title,
+      category: category,
+      location: location,
+      price: price,
+      symbol: visual.symbol,
+      color: visual.color,
+      tag: 'در انتظار بررسی',
+      status: 'pending',
+      createdAt: Date.now()
+    };
+
+    if (Api && Api.isConfigured()) {
+      Api.request('/api/ads', { method: 'POST', body: newListing })
+        .then(function (payload) {
+          activeCategory = 'all';
+          document.querySelectorAll('[data-category]').forEach(function (chip) {
+            var selected = chip.dataset.category === 'all';
+            chip.classList.toggle('selected', selected);
+            chip.setAttribute('aria-pressed', String(selected));
+          });
+          searchInput.value = '';
+          form.reset();
+          dialog.close();
+          loadRemoteListings();
+          var message = payload.notification && payload.notification.error
+            ? 'آگهی ثبت شد، اما اطلاع‌رسانی ایتا ناموفق بود: ' + payload.notification.error
+            : 'آگهی برای بررسی مدیر ثبت شد.';
+          showNotice(message, !!(payload.notification && payload.notification.error));
+          document.getElementById('listings').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        })
+        .catch(function (error) {
+          showNotice('آگهی ثبت نشد: ' + error.message, true);
+        });
+      return;
+    }
+
     try {
       var updated = Store.read();
-      updated.unshift({
-        id: Store.newId(),
-        title: title,
-        category: category,
-        location: location,
-        price: price,
-        symbol: visual.symbol,
-        color: visual.color,
-        tag: 'در انتظار بررسی',
-        status: 'pending',
-        createdAt: Date.now()
-      });
+      updated.unshift(newListing);
       Store.write(updated);
       listings = updated;
     } catch (error) {

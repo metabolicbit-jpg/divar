@@ -1,3 +1,11 @@
+@font-face {
+  font-family: Vazirmatn;
+  src: url("assets/fonts/Vazirmatn-wght.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --ink: #1d2925;
@@ -10,7 +18,7 @@
   --mint: #e5f1e9;
   --yellow: #f3cf63;
   --radius: 22px;
-  font-family: Tahoma, "Segoe UI", sans-serif;
+  font-family: Vazirmatn, Tahoma, "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }

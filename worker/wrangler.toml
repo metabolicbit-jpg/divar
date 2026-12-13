@@ -1,0 +1,6 @@
+name = "hommahalli-api"
+main = "src/index.mjs"
+compatibility_date = "2026-12-13"
+
+[vars]
+ALLOWED_ORIGINS = "https://metabolicbit-jpg.github.io"

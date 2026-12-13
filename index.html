@@ -8,6 +8,8 @@
   <title>هم‌محله | بازار آگهی‌های محلی</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <script src="api-config.js" defer></script>
+  <script src="api.js" defer></script>
   <script src="store.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -39,7 +41,7 @@
           <input id="search-input" name="q" type="search" placeholder="مثلاً دوچرخه، میز، کتاب..." autocomplete="off">
           <button class="button button-dark" type="submit">جست‌وجو</button>
         </form>
-        <p class="search-hint"><span aria-hidden="true">⌖</span> آگهی‌های نمونه برای نمایش ظاهر سایت هستند.</p>
+            <p class="search-hint" id="welcome-message"><span aria-hidden="true">⌖</span> آگهی‌های نمونه برای نمایش ظاهر سایت هستند.</p>
       </div>
       <div class="hero-art" aria-hidden="true">
         <div class="sun-shape"></div>
@@ -94,7 +96,8 @@
   <footer class="site-footer">
     <a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true">هـ</span><span>هم‌محله</span></a>
     <p>یک نمونهٔ مستقل برای آگهی‌های محلی</p>
-    <a class="footer-admin-link" href="admin.html">پنل مدیریتِ نمونه</a>
+    <a class="footer-admin-link" id="footer-eitaa" href="#" hidden>کانال ایتا</a>
+    <a class="footer-admin-link" href="admin.html">پنل مدیریت</a>
     <span class="footer-note">ساخته‌شده برای شروع، آمادهٔ رشد</span>
   </footer>
 

@@ -42,6 +42,23 @@
 .admin-empty { padding: 32px 10px; color: var(--muted); text-align: center; }
 .dialog-actions { display: flex; justify-content: end; gap: 8px; margin-top: 20px; }
 .button-quiet { border: 1px solid var(--line); background: #fff; color: var(--muted); }
+.api-connection-card, .remote-login-card, .integration-settings { margin-top: 18px; padding: 20px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); }
+.api-connection-card h2, .remote-login-card h2, .integration-settings h2 { margin: 0; font-size: 19px; }
+.settings-help { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.8; }
+.settings-help code { direction: ltr; display: inline-block; }
+.api-url-form, .remote-login-card form { max-width: 620px; margin-top: 10px; }
+.api-connection-status { min-height: 1.3em; margin: 10px 0 0; color: var(--green-dark); font-size: 11px; }
+.api-connection-status.error { color: #a63d30; }
+.integration-settings[hidden], .remote-login-card[hidden] { display: none; }
+.integration-status { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.integration-status span { padding: 6px 10px; border-radius: 20px; background: #fff0ed; color: #a63d30; font-size: 10px; }
+.integration-status span.connected { background: #e5f1e9; color: #27664e; }
+.integration-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.settings-form { max-width: 700px; margin-top: 16px; }
+.settings-checks { display: grid; gap: 10px; margin: 18px 0; color: #48554d; font-size: 11px; }
+.settings-checks label { display: flex; align-items: center; gap: 8px; }
+.settings-checks input { accent-color: var(--green); }
+[data-remote-private][hidden] { display: none; }
 @media (max-width: 600px) {
   .admin-header { padding-inline: 15px; gap: 8px; }
   .admin-header-title { margin-inline: auto 0; }
@@ -60,4 +77,7 @@
   .admin-item-main { gap: 10px; }
   .admin-item-title { font-size: 12px; }
   .site-footer { flex-wrap: wrap; }
+  .api-connection-card, .remote-login-card, .integration-settings { padding: 14px; }
+  .integration-settings .admin-section-heading { align-items: start; }
+  .settings-form .field-row { grid-template-columns: 1fr; gap: 0; }
 }

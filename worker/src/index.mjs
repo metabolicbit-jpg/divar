@@ -1,0 +1,369 @@
+const JSONBIN_API = 'https://api.jsonbin.io/v3/b';
+const EITAA_API = 'https://eitaayar.ir/api';
+const MAX_BODY_BYTES = 256_000;
+
+const DEFAULT_SETTINGS = {
+  siteTitle: 'هم‌محله',
+  welcomeMessage: 'آگهی‌های تأییدشدهٔ هم‌محله را ببین.',
+  eitaaLink: '',
+  eitaaChatId: '',
+  eitaaGroupId: '',
+  eitaaToChannel: false,
+  eitaaToGroup: false,
+  notifyNewAds: true,
+  autoPostApproved: false
+};
+
+const CATEGORIES = new Set(['digital', 'home', 'hobby', 'sport']);
+const STATUSES = new Set(['pending', 'approved', 'rejected']);
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers }
+  });
+}
+
+function allowedOrigins(env) {
+  return String(env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+function withCors(response, request, env) {
+  const origin = request.headers.get('Origin');
+  const allowed = allowedOrigins(env);
+  const headers = new Headers(response.headers);
+  if (origin && allowed.includes(origin)) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Vary', 'Origin');
+  }
+  headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  headers.set('Access-Control-Max-Age', '86400');
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function constantTimeEqual(left, right) {
+  const a = new TextEncoder().encode(String(left));
+  const b = new TextEncoder().encode(String(right));
+  let mismatch = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    mismatch |= (a[index] || 0) ^ (b[index] || 0);
+  }
+  return mismatch === 0;
+}
+
+function isAuthorized(request, env) {
+  const authorization = request.headers.get('Authorization') || '';
+  const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  return isAuthorizedPassword(supplied, env);
+}
+
+function isAuthorizedPassword(supplied, env) {
+  const expected = env.ADMIN_PASSWORD;
+  return typeof expected === 'string' && expected.length >= 12 &&
+    constantTimeEqual(supplied, expected);
+}
+
+async function readJson(request) {
+  const length = Number(request.headers.get('Content-Length') || 0);
+  if (length > MAX_BODY_BYTES) throw new HttpError(413, 'درخواست بیش از اندازه بزرگ است.');
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
+    throw new HttpError(413, 'درخواست بیش از اندازه بزرگ است.');
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError(400, 'بدنهٔ درخواست JSON معتبر نیست.');
+  }
+}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function validateListing(value, allowStatus = true) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'اطلاعات آگهی معتبر نیست.');
+  }
+  const title = String(value.title || '').trim();
+  const category = String(value.category || '');
+  const location = String(value.location || '').trim();
+  const price = Number(value.price);
+  if (!title || title.length > 70 || !CATEGORIES.has(category) ||
+      !location || location.length > 40 || !Number.isFinite(price) || price < 0) {
+    throw new HttpError(400, 'عنوان، دسته‌بندی، محدوده یا قیمت آگهی معتبر نیست.');
+  }
+  const status = allowStatus ? String(value.status || 'pending') : 'pending';
+  if (!STATUSES.has(status)) throw new HttpError(400, 'وضعیت آگهی معتبر نیست.');
+  return {
+    id: String(value.id || crypto.randomUUID()),
+    title,
+    category,
+    location,
+    price,
+    symbol: String(value.symbol || '✿').slice(0, 8),
+    color: /^#[0-9a-f]{6}$/i.test(String(value.color || '')) ? value.color : '#e8e4d8',
+    tag: String(value.tag || 'در انتظار بررسی').slice(0, 40),
+    status,
+    createdAt: Number.isFinite(Number(value.createdAt)) ? Number(value.createdAt) : Date.now()
+  };
+}
+
+function validateSettings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'تنظیمات معتبر نیست.');
+  }
+  const eitaaLink = String(value.eitaaLink || '').trim();
+  if (eitaaLink && !/^https:\/\/eitaa\.com\/[a-zA-Z0-9_./-]+$/.test(eitaaLink)) {
+    throw new HttpError(400, 'نشانی ایتا باید از دامنهٔ eitaa.com باشد.');
+  }
+  return {
+    siteTitle: String(value.siteTitle || DEFAULT_SETTINGS.siteTitle).trim().slice(0, 50),
+    welcomeMessage: String(value.welcomeMessage || '').trim().slice(0, 240),
+    eitaaLink,
+    eitaaChatId: String(value.eitaaChatId || '').trim().slice(0, 100),
+    eitaaGroupId: String(value.eitaaGroupId || '').trim().slice(0, 100),
+    eitaaToChannel: value.eitaaToChannel === true,
+    eitaaToGroup: value.eitaaToGroup === true,
+    notifyNewAds: value.notifyNewAds === true,
+    autoPostApproved: value.autoPostApproved === true
+  };
+}
+
+function jsonbinUrl(env, latest = false) {
+  if (!env.JSONBIN_BIN_ID || !env.JSONBIN_MASTER_KEY) {
+    throw new HttpError(503, 'اتصال JSONBin در تنظیمات Worker کامل نشده است.');
+  }
+  return `${JSONBIN_API}/${encodeURIComponent(env.JSONBIN_BIN_ID)}${latest ? '/latest' : ''}`;
+}
+
+async function readStore(env) {
+  const response = await fetch(jsonbinUrl(env, true), {
+    headers: { 'X-Master-Key': env.JSONBIN_MASTER_KEY }
+  });
+  if (!response.ok) throw new HttpError(502, `خواندن JSONBin ناموفق بود (HTTP ${response.status}).`);
+  const payload = await response.json();
+  const record = payload.record;
+  if (!record || !Array.isArray(record.ads)) {
+    throw new HttpError(502, 'ساختار دادهٔ JSONBin معتبر نیست؛ رکورد باید شامل آرایهٔ ads باشد.');
+  }
+  return {
+    ads: record.ads.map((item) => validateListing(item)),
+    settings: validateSettings({ ...DEFAULT_SETTINGS, ...(record.settings || {}) })
+  };
+}
+
+async function writeStore(env, store) {
+  const response = await fetch(jsonbinUrl(env), {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Master-Key': env.JSONBIN_MASTER_KEY
+    },
+    body: JSON.stringify(store)
+  });
+  if (!response.ok) throw new HttpError(502, `نوشتن در JSONBin ناموفق بود (HTTP ${response.status}).`);
+}
+
+function eitaaDestinations(settings) {
+  const destinations = [];
+  if (settings.eitaaToChannel && settings.eitaaChatId) destinations.push(settings.eitaaChatId);
+  if (settings.eitaaToGroup && settings.eitaaGroupId) destinations.push(settings.eitaaGroupId);
+  return [...new Set(destinations)];
+}
+
+async function sendEitaa(env, chatId, text) {
+  if (!env.EITAA_BOT_TOKEN) throw new HttpError(503, 'توکن ایتا در تنظیمات Worker ثبت نشده است.');
+  const response = await fetch(`${EITAA_API}/${encodeURIComponent(env.EITAA_BOT_TOKEN)}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.ok === false) {
+    throw new HttpError(502, `ارسال پیام ایتا ناموفق بود (HTTP ${response.status}).`);
+  }
+  return true;
+}
+
+async function sendToDestinations(env, destinations, text) {
+  if (!destinations.length) throw new HttpError(400, 'شناسهٔ مقصد ایتا یا گزینه‌های ارسال تنظیم نشده‌اند.');
+  const results = await Promise.allSettled(destinations.map((chatId) => sendEitaa(env, chatId, text)));
+  const failed = results.filter((result) => result.status === 'rejected');
+  if (failed.length) {
+    throw new HttpError(502, `${destinations.length - failed.length} مقصد از ${destinations.length} مقصد دریافت پیام را تأیید کرد.`);
+  }
+  return { sent: results.length };
+}
+
+function listingMessage(item) {
+  return `${item.title}\n${item.location} · ${item.price ? `${item.price} تومان` : 'توافقی'}\n${item.tag}`;
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method.toUpperCase();
+
+  if (method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (path === '/api/health' && method === 'GET') return json({ ok: true });
+
+  if (path === '/api/ads' && method === 'GET') {
+    const store = await readStore(env);
+    return json({ ads: store.ads.filter((item) => item.status === 'approved') });
+  }
+
+  if (path === '/api/site' && method === 'GET') {
+    const store = await readStore(env);
+    return json({
+      siteTitle: store.settings.siteTitle,
+      welcomeMessage: store.settings.welcomeMessage,
+      eitaaLink: store.settings.eitaaLink
+    });
+  }
+
+  if (path === '/api/ads' && method === 'POST') {
+    const value = await readJson(request);
+    const ad = validateListing({
+      ...value,
+      id: crypto.randomUUID(),
+      status: 'pending',
+      tag: 'در انتظار بررسی'
+    }, false);
+    const store = await readStore(env);
+    store.ads.unshift(ad);
+    await writeStore(env, store);
+    let notification = { sent: false };
+    if (store.settings.notifyNewAds) {
+      try {
+        if (!store.settings.eitaaGroupId) {
+          throw new HttpError(400, 'شناسهٔ گروه ایتا برای اطلاع‌رسانی تنظیم نشده است.');
+        }
+        await sendEitaa(env, store.settings.eitaaGroupId, `آگهی تازه برای بررسی:\n${listingMessage(ad)}`);
+        notification = { sent: true };
+      } catch (error) {
+        notification = { sent: false, error: error.message };
+      }
+    }
+    return json({ ad, notification }, 201);
+  }
+
+  if (path.startsWith('/api/admin/')) {
+    if (path === '/api/admin/auth' && method === 'POST') {
+      const body = await readJson(request);
+      if (!isAuthorizedPassword(String(body.password || ''), env)) {
+        throw new HttpError(401, 'رمز مدیریت درست نیست.');
+      }
+      return json({ authenticated: true });
+    }
+    if (!isAuthorized(request, env)) throw new HttpError(401, 'برای مدیریت باید وارد شوی.');
+
+    if (path === '/api/admin/integrations/status' && method === 'GET') {
+      return json({
+        jsonbinConfigured: Boolean(env.JSONBIN_BIN_ID && env.JSONBIN_MASTER_KEY),
+        eitaaConfigured: Boolean(env.EITAA_BOT_TOKEN),
+        adminPasswordConfigured: Boolean(env.ADMIN_PASSWORD)
+      });
+    }
+
+    if (path === '/api/admin/integrations/jsonbin/test' && method === 'POST') {
+      await readStore(env);
+      return json({ connected: true });
+    }
+
+    if (path === '/api/admin/integrations/eitaa/test' && method === 'POST') {
+      const store = await readStore(env);
+      const destinations = eitaaDestinations(store.settings);
+      const result = await sendToDestinations(env, destinations, 'پیام آزمایشی اتصال ایتا از پنل هم‌محله');
+      return json({ connected: true, destinations: result.sent });
+    }
+
+    if (path === '/api/admin/settings' && method === 'GET') {
+      const store = await readStore(env);
+      return json({ settings: store.settings });
+    }
+
+    if (path === '/api/admin/settings' && method === 'PUT') {
+      const store = await readStore(env);
+      store.settings = validateSettings(await readJson(request));
+      await writeStore(env, store);
+      return json({ settings: store.settings });
+    }
+
+    if (path === '/api/admin/ads' && method === 'GET') {
+      const store = await readStore(env);
+      return json({ ads: store.ads });
+    }
+
+    if (path === '/api/admin/ads' && method === 'POST') {
+      const value = await readJson(request);
+      const ad = validateListing(value);
+      const store = await readStore(env);
+      store.ads.unshift(ad);
+      await writeStore(env, store);
+      return json({ ad }, 201);
+    }
+
+    const publishMatch = path.match(/^\/api\/admin\/ads\/([^/]+)\/publish$/);
+    if (publishMatch && method === 'POST') {
+      const store = await readStore(env);
+      const ad = store.ads.find((item) => item.id === decodeURIComponent(publishMatch[1]));
+      if (!ad) throw new HttpError(404, 'آگهی پیدا نشد.');
+      const result = await sendToDestinations(env, eitaaDestinations(store.settings), listingMessage(ad));
+      return json({ published: true, destinations: result.sent });
+    }
+
+    const adMatch = path.match(/^\/api\/admin\/ads\/([^/]+)$/);
+    if (adMatch && (method === 'PATCH' || method === 'DELETE')) {
+      const id = decodeURIComponent(adMatch[1]);
+      const store = await readStore(env);
+      const index = store.ads.findIndex((item) => item.id === id);
+      if (index < 0) throw new HttpError(404, 'آگهی پیدا نشد.');
+      if (method === 'DELETE') {
+        store.ads.splice(index, 1);
+        await writeStore(env, store);
+        return json({ deleted: true });
+      }
+      const previousStatus = store.ads[index].status;
+      const updated = validateListing({ ...store.ads[index], ...(await readJson(request)), id });
+      store.ads[index] = updated;
+      await writeStore(env, store);
+      let publication = null;
+      if (previousStatus !== 'approved' && updated.status === 'approved' && store.settings.autoPostApproved) {
+        try {
+          publication = await sendToDestinations(env, eitaaDestinations(store.settings), listingMessage(updated));
+        } catch (error) {
+          publication = { error: error.message };
+        }
+      }
+      return json({ ad: updated, publication });
+    }
+  }
+
+  throw new HttpError(404, 'مسیر پیدا نشد.');
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get('Origin');
+    if (origin && !allowedOrigins(env).includes(origin)) {
+      return json({ error: 'این مبدأ اجازهٔ دسترسی ندارد.' }, 403);
+    }
+    try {
+      return withCors(await handle(request, env), request, env);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 500;
+      const message = error instanceof HttpError ? error.message : 'خطای داخلی سرویس.';
+      if (!(error instanceof HttpError)) console.error('Unexpected Worker error:', error.name);
+      return withCors(json({ error: message }, status), request, env);
+    }
+  }
+};
