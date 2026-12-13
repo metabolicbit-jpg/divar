@@ -11,7 +11,8 @@ const DEFAULT_SETTINGS = {
   eitaaToChannel: false,
   eitaaToGroup: false,
   notifyNewAds: true,
-  autoPostApproved: false
+  autoPostApproved: false,
+  notifyMatchedNeeds: false
 };
 
 const CATEGORIES = new Set(['digital', 'home', 'hobby', 'sport', 'needs', 'exchange']);
@@ -126,6 +127,56 @@ function validateListing(value, allowStatus = true) {
   };
 }
 
+function validateNeed(value, allowStatus = false) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'اطلاعات نیاز معتبر نیست.');
+  }
+  const title = String(value.title || '').trim();
+  const category = String(value.category || '');
+  const location = String(value.location || '').trim();
+  const maxPrice = value.maxPrice === '' || value.maxPrice === null || value.maxPrice === undefined
+    ? 0
+    : Number(value.maxPrice);
+  if (!title || title.length > 70 || !CATEGORIES.has(category) ||
+      category === 'needs' || category === 'exchange' ||
+      location.length > 40 || !Number.isFinite(maxPrice) || maxPrice < 0) {
+    throw new HttpError(400, 'عنوان، دسته‌بندی، محدوده یا بودجهٔ نیاز معتبر نیست.');
+  }
+  const status = allowStatus ? String(value.status || 'pending') : 'pending';
+  if (!STATUSES.has(status)) throw new HttpError(400, 'وضعیت نیاز معتبر نیست.');
+  return {
+    id: String(value.id || crypto.randomUUID()),
+    title,
+    category,
+    location,
+    maxPrice,
+    status,
+    createdAt: Number.isFinite(Number(value.createdAt)) ? Number(value.createdAt) : Date.now()
+  };
+}
+
+function normalizeText(value) {
+  return String(value || '').toLocaleLowerCase('fa')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function needsMatch(need, ad) {
+  if (need.category !== ad.category) return false;
+  if (need.maxPrice > 0 && ad.price > 0 && ad.price > need.maxPrice) return false;
+  const requestedLocation = normalizeText(need.location);
+  const listingLocation = normalizeText(ad.location);
+  if (requestedLocation && listingLocation &&
+      !requestedLocation.includes(listingLocation) && !listingLocation.includes(requestedLocation)) return false;
+  const requestedWords = normalizeText(need.title).split(' ').filter((word) => word.length > 2);
+  const listingTitle = normalizeText(ad.title);
+  return requestedWords.some((word) => listingTitle.includes(word));
+}
+
 function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(400, 'تنظیمات معتبر نیست.');
@@ -143,7 +194,8 @@ function validateSettings(value) {
     eitaaToChannel: value.eitaaToChannel === true,
     eitaaToGroup: value.eitaaToGroup === true,
     notifyNewAds: value.notifyNewAds === true,
-    autoPostApproved: value.autoPostApproved === true
+    autoPostApproved: value.autoPostApproved === true,
+    notifyMatchedNeeds: value.notifyMatchedNeeds === true
   };
 }
 
@@ -166,6 +218,7 @@ async function readStore(env) {
   }
   return {
     ads: record.ads.map((item) => validateListing(item)),
+    needs: Array.isArray(record.needs) ? record.needs.map((item) => validateNeed(item, true)) : [],
     settings: validateSettings({ ...DEFAULT_SETTINGS, ...(record.settings || {}) })
   };
 }
@@ -282,6 +335,22 @@ async function handle(request, env) {
     return json({ ad, notification }, 201);
   }
 
+  if (path === '/api/needs' && method === 'GET') {
+    const store = await readStore(env);
+    return json({
+      needs: store.needs.filter((item) => item.status === 'approved'),
+      ads: store.ads.filter((item) => item.status === 'approved')
+    });
+  }
+
+  if (path === '/api/needs' && method === 'POST') {
+    const need = validateNeed(await readJson(request));
+    const store = await readStore(env);
+    store.needs.unshift(need);
+    await writeStore(env, store);
+    return json({ need }, 201);
+  }
+
   if (path.startsWith('/api/admin/')) {
     if (path === '/api/admin/auth' && method === 'POST') {
       const body = await readJson(request);
@@ -340,6 +409,36 @@ async function handle(request, env) {
       return json({ ads: store.ads });
     }
 
+    if (path === '/api/admin/needs' && method === 'GET') {
+      const store = await readStore(env);
+      return json({ needs: store.needs });
+    }
+
+    if (path === '/api/admin/needs' && method === 'POST') {
+      const need = validateNeed(await readJson(request), true);
+      const store = await readStore(env);
+      store.needs.unshift(need);
+      await writeStore(env, store);
+      return json({ need }, 201);
+    }
+
+    const needMatch = path.match(/^\/api\/admin\/needs\/([^/]+)$/);
+    if (needMatch && (method === 'PATCH' || method === 'DELETE')) {
+      const id = decodeURIComponent(needMatch[1]);
+      const store = await readStore(env);
+      const index = store.needs.findIndex((item) => item.id === id);
+      if (index < 0) throw new HttpError(404, 'نیاز پیدا نشد.');
+      if (method === 'DELETE') {
+        store.needs.splice(index, 1);
+        await writeStore(env, store);
+        return json({ deleted: true });
+      }
+      const updated = validateNeed({ ...store.needs[index], ...(await readJson(request)), id }, true);
+      store.needs[index] = updated;
+      await writeStore(env, store);
+      return json({ need: updated });
+    }
+
     if (path === '/api/admin/ads' && method === 'POST') {
       const value = await readJson(request);
       const ad = validateListing(value);
@@ -374,6 +473,27 @@ async function handle(request, env) {
       store.ads[index] = updated;
       await writeStore(env, store);
       let publication = null;
+      let needNotification = null;
+      let matchingNeeds = [];
+      if (previousStatus !== 'approved' && updated.status === 'approved') {
+        matchingNeeds = store.needs.filter((need) => need.status === 'approved' && needsMatch(need, updated));
+        if (matchingNeeds.length && store.settings.notifyMatchedNeeds) {
+          if (!store.settings.eitaaGroupId) {
+            needNotification = { sent: false, error: 'برای اعلان تطبیق نیاز، شناسهٔ گروه ایتا را در تنظیمات وارد کن.' };
+          } else {
+            try {
+              await sendEitaa(
+                env,
+                store.settings.eitaaGroupId,
+                `یک آگهی تازه با ${matchingNeeds.length} نیاز ثبت‌شده در هم‌محله تطبیق دارد:\n${listingMessage(updated)}\nبرای دیدن نیازهای مرتبط، پنل را بررسی کن.`
+              );
+              needNotification = { sent: true };
+            } catch (error) {
+              needNotification = { sent: false, error: error.message };
+            }
+          }
+        }
+      }
       if (previousStatus !== 'approved' && updated.status === 'approved' && store.settings.autoPostApproved) {
         try {
           publication = await sendToDestinations(env, eitaaDestinations(store.settings), listingMessage(updated));
@@ -381,7 +501,7 @@ async function handle(request, env) {
           publication = { error: error.message };
         }
       }
-      return json({ ad: updated, publication });
+      return json({ ad: updated, publication, matchingNeeds: matchingNeeds.length, needNotification });
     }
   }
 

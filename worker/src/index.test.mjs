@@ -17,7 +17,8 @@ function setup(initial = {}) {
       eitaaToChannel: false,
       eitaaToGroup: false,
       notifyNewAds: false,
-      autoPostApproved: false
+      autoPostApproved: false,
+      notifyMatchedNeeds: false
     },
     ...initial
   };
@@ -200,4 +201,144 @@ test('listing image URLs require HTTPS and expanded categories are accepted', as
   }), context.env);
   assert.equal(valid.status, 201);
   assert.equal((await valid.json()).ad.category, 'needs');
+});
+
+test('public need requests stay pending until admin approval and public responses omit private fields', async () => {
+  const context = setup();
+  const submitted = await worker.fetch(request('/api/needs', 'POST', {
+    title: 'دوچرخه شهری',
+    category: 'sport',
+    location: 'شیراز',
+    maxPrice: 5000000,
+    phone: 'must-not-be-saved'
+  }), context.env);
+  const created = await submitted.json();
+  assert.equal(submitted.status, 201);
+  assert.equal(created.need.status, 'pending');
+  assert.equal('phone' in created.need, false);
+
+  const publicBeforeApproval = await worker.fetch(request('/api/needs'), context.env);
+  assert.deepEqual((await publicBeforeApproval.json()).needs, []);
+
+  const authorization = 'Bearer a-secure-test-password';
+  const approved = await worker.fetch(request(
+    '/api/admin/needs/' + encodeURIComponent(created.need.id),
+    'PATCH',
+    { status: 'approved' },
+    authorization
+  ), context.env);
+  assert.equal(approved.status, 200);
+
+  const publicAfterApproval = await worker.fetch(request('/api/needs'), context.env);
+  const publicPayload = await publicAfterApproval.json();
+  assert.deepEqual(publicPayload.needs.map((need) => need.id), [created.need.id]);
+  assert.equal('phone' in publicPayload.needs[0], false);
+});
+
+test('approving a matching ad reports the match and notifies the configured Eitaa group', async () => {
+  const context = setup({
+    ads: [{
+      id: 'ad-1',
+      title: 'دوچرخهٔ شهری سالم',
+      category: 'sport',
+      location: 'شیراز، مرکز',
+      price: 4500000,
+      status: 'pending'
+    }],
+    needs: [{
+      id: 'need-1',
+      title: 'دوچرخه شهری',
+      category: 'sport',
+      location: 'شیراز',
+      maxPrice: 5000000,
+      status: 'approved'
+    }],
+    settings: {
+      siteTitle: 'هم‌محله',
+      welcomeMessage: '',
+      eitaaLink: '',
+      eitaaChatId: '',
+      eitaaGroupId: '@admin_group',
+      eitaaToChannel: false,
+      eitaaToGroup: false,
+      notifyNewAds: false,
+      autoPostApproved: false,
+      notifyMatchedNeeds: true
+    }
+  });
+  const response = await worker.fetch(request(
+    '/api/admin/ads/ad-1',
+    'PATCH',
+    { status: 'approved' },
+    'Bearer a-secure-test-password'
+  ), context.env);
+  const payload = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(payload.matchingNeeds, 1);
+  assert.deepEqual(payload.needNotification, { sent: true });
+  assert.equal(context.requests.some((entry) => entry.url.hostname === 'eitaayar.ir'), true);
+});
+
+test('enabled matched-need alerts report a missing Eitaa destination', async () => {
+  const context = setup({
+    ads: [{
+      id: 'ad-1',
+      title: 'دوچرخهٔ شهری سالم',
+      category: 'sport',
+      location: 'شیراز، مرکز',
+      price: 4500000,
+      status: 'pending'
+    }],
+    needs: [{
+      id: 'need-1',
+      title: 'دوچرخه شهری',
+      category: 'sport',
+      location: 'شیراز',
+      maxPrice: 5000000,
+      status: 'approved'
+    }],
+    settings: {
+      siteTitle: 'هم‌محله',
+      welcomeMessage: '',
+      eitaaLink: '',
+      eitaaChatId: '',
+      eitaaGroupId: '',
+      eitaaToChannel: false,
+      eitaaToGroup: false,
+      notifyNewAds: false,
+      autoPostApproved: false,
+      notifyMatchedNeeds: true
+    }
+  });
+  const response = await worker.fetch(request(
+    '/api/admin/ads/ad-1',
+    'PATCH',
+    { status: 'approved' },
+    'Bearer a-secure-test-password'
+  ), context.env);
+  const payload = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(payload.matchingNeeds, 1);
+  assert.match(payload.needNotification.error, /شناسهٔ گروه ایتا/);
+});
+
+test('need requests reject unsupported categories and non-positive invalid budgets', async () => {
+  const context = setup();
+  const invalidCategory = await worker.fetch(request('/api/needs', 'POST', {
+    title: 'چیزی لازم دارم',
+    category: 'needs',
+    location: '',
+    maxPrice: 100
+  }), context.env);
+  assert.equal(invalidCategory.status, 400);
+
+  const invalidBudget = await worker.fetch(request('/api/needs', 'POST', {
+    title: 'دوچرخه',
+    category: 'sport',
+    location: '',
+    maxPrice: -1
+  }), context.env);
+  assert.equal(invalidBudget.status, 400);
 });

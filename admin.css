@@ -9,13 +9,14 @@
 .warning-icon { flex: 0 0 32px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 5px; background: #f0dfab; font-weight: 800; }
 .admin-notice { margin-top: 14px; padding: 12px 15px; border-radius: 5px; background: #e5f1e9; color: var(--green-dark); font-size: 12px; }
 .admin-notice.error { background: #fff0ed; color: #a63d30; }
-.admin-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-top: 22px; }
+.admin-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin-top: 22px; }
 .stat-card { min-height: 88px; padding: 16px; border: 1px solid var(--line); border-radius: 5px; display: flex; flex-direction: column; justify-content: space-between; background: var(--paper); }
 .stat-card span { color: var(--muted); font-size: 11px; }
 .stat-card b { font-size: 24px; }
 .pending-stat b { color: #a97a19; }
 .approved-stat b { color: var(--green); }
 .rejected-stat b { color: #b94d42; }
+.needs-stat b { color: #547a9c; }
 .admin-list-section { margin-top: 34px; }
 .admin-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 .admin-section-heading .eyebrow { margin-bottom: 3px; }
@@ -80,6 +81,8 @@
 .vault-entry b { overflow-wrap: anywhere; font-size: 11px; }
 .vault-actions { display: flex; gap: 6px; }
 .vault-actions button { padding: 6px 9px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted); font-size: 10px; cursor: pointer; }
+.admin-need-summary { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+.admin-need-matches { margin: 6px 0 0; color: var(--green-dark); font-size: 10px; }
 @media (max-width: 600px) {
   .admin-header { padding-inline: 15px; gap: 8px; }
   .admin-header-title { margin-inline: auto 0; }

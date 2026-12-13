@@ -14,6 +14,8 @@
   var activeCategory = 'all';
   var faNumber = new Intl.NumberFormat('fa-IR');
   var listings = [];
+  var needs = [];
+  var NEEDS_KEY = 'hommahalli.needs.v1';
 
   function showNotice(message, isError) {
     notice.textContent = message;
@@ -37,6 +39,7 @@
   var sectionTabs = new Map([
     [document.getElementById('home'), 'home'],
     [document.getElementById('featured'), 'featured'],
+    [document.getElementById('needs'), 'needs'],
     [document.getElementById('listings'), 'listings']
   ]);
   function updateMobileTabOnScroll() {
@@ -59,7 +62,7 @@
   }, { passive: true });
   window.addEventListener('hashchange', updateMobileTabOnScroll);
   dialog.addEventListener('close', updateMobileTabOnScroll);
-  var initialTab = window.location.hash === '#listings' || window.location.hash === '#featured'
+  var initialTab = ['#listings', '#featured', '#needs'].includes(window.location.hash)
     ? window.location.hash.slice(1)
     : 'home';
   setMobileTab(initialTab);
@@ -75,11 +78,27 @@
     }
   }
 
+  function reloadLocalNeeds() {
+    try {
+      var stored = window.localStorage.getItem(NEEDS_KEY);
+      needs = stored ? JSON.parse(stored) : [];
+      if (!Array.isArray(needs)) throw new Error('Stored needs are invalid');
+      return true;
+    } catch (error) {
+      needs = [];
+      showNotice('نیازهای محلی خوانده نشدند. فضای ذخیره‌سازی مرورگر را بررسی کن.', true);
+      return false;
+    }
+  }
+
   function loadRemoteListings() {
-    Api.request('/api/ads')
+    return Api.request('/api/needs')
       .then(function (payload) {
-        if (!Array.isArray(payload.ads)) throw new Error('پاسخ آگهی‌های Worker معتبر نیست.');
+        if (!Array.isArray(payload.ads) || !Array.isArray(payload.needs)) {
+          throw new Error('پاسخ آگهی‌ها و نیازهای Worker معتبر نیست.');
+        }
         listings = payload.ads;
+        needs = payload.needs;
         render();
       })
       .catch(function (error) {
@@ -171,6 +190,82 @@
     return card;
   }
 
+  function normalizeMatchText(value) {
+    return String(value || '').toLocaleLowerCase('fa')
+      .replace(/[يى]/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function matchesNeed(need, ad) {
+    if (need.category !== ad.category) return false;
+    if (Number(need.maxPrice) > 0 && Number(ad.price) > 0 && Number(ad.price) > Number(need.maxPrice)) return false;
+    var requestedLocation = normalizeMatchText(need.location);
+    var listingLocation = normalizeMatchText(ad.location);
+    if (requestedLocation && listingLocation &&
+        !requestedLocation.includes(listingLocation) && !listingLocation.includes(requestedLocation)) return false;
+    return normalizeMatchText(need.title).split(' ')
+      .filter(function (word) { return word.length > 2; })
+      .some(function (word) { return normalizeMatchText(ad.title).includes(word); });
+  }
+
+  function makeNeedCard(need) {
+    var card = document.createElement('article');
+    card.className = 'need-card';
+    var header = document.createElement('div');
+    header.className = 'need-card-heading';
+    var title = document.createElement('h3');
+    title.textContent = need.title;
+    var category = document.createElement('span');
+    category.textContent = {
+      digital: 'دیجیتال', home: 'خانه و زندگی', hobby: 'سرگرمی', sport: 'ورزش'
+    }[need.category] || 'نیاز محلی';
+    header.append(title, category);
+
+    var description = document.createElement('p');
+    description.className = 'need-card-meta';
+    var details = [];
+    if (need.location) details.push(need.location);
+    if (Number(need.maxPrice) > 0) details.push('تا ' + faNumber.format(need.maxPrice) + ' تومان');
+    description.textContent = details.length ? details.join(' · ') : 'محدوده و بودجهٔ دلخواه آزاد است';
+
+    var matches = listings.filter(function (ad) {
+      return ad.status === 'approved' && matchesNeed(need, ad);
+    });
+    var matchesHeading = document.createElement('p');
+    matchesHeading.className = 'need-match-count';
+    matchesHeading.textContent = matches.length
+      ? faNumber.format(matches.length) + ' آگهی مشابه پیدا شد'
+      : 'هنوز آگهی مشابهی پیدا نشده؛ این بخش با آگهی‌های تازه به‌روز می‌شود.';
+    card.append(header, description, matchesHeading);
+    if (matches.length) {
+      var links = document.createElement('div');
+      links.className = 'need-match-links';
+      matches.slice(0, 3).forEach(function (ad) {
+        var link = document.createElement('a');
+        link.href = 'listing.html?id=' + encodeURIComponent(ad.id);
+        link.textContent = ad.title + ' · ' + (ad.price ? faNumber.format(ad.price) + ' تومان' : 'توافقی');
+        links.append(link);
+      });
+      card.append(links);
+    }
+    return card;
+  }
+
+  function renderNeeds() {
+    var visibleNeeds = needs.filter(function (need) { return need.status === 'approved'; });
+    var container = document.getElementById('needs-list');
+    container.replaceChildren();
+    visibleNeeds.forEach(function (need) { container.append(makeNeedCard(need)); });
+    document.getElementById('needs-count').textContent = visibleNeeds.length
+      ? faNumber.format(visibleNeeds.length) + ' نیاز فعال'
+      : '';
+    document.getElementById('needs-empty').hidden = visibleNeeds.length > 0;
+  }
+
   function render() {
     var query = searchInput.value.trim().toLocaleLowerCase('fa');
     var filtered = listings.filter(function (item) {
@@ -193,13 +288,16 @@
     document.getElementById('featured-empty').hidden = featured.length > 0;
     resultsCount.textContent = faNumber.format(filtered.length) + ' آگهی';
     emptyState.hidden = filtered.length !== 0;
+    renderNeeds();
   }
 
   if (Api && Api.isConfigured()) {
     loadRemoteListings();
     loadSiteSettings();
+    window.setInterval(loadRemoteListings, 30000);
   } else {
     reloadListings();
+    reloadLocalNeeds();
     render();
   }
 
@@ -339,9 +437,56 @@
     document.getElementById('listings').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
+  document.getElementById('need-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var needForm = event.currentTarget;
+    var data = new FormData(needForm);
+    var title = String(data.get('title') || '').trim();
+    var category = String(data.get('category') || '');
+    var location = String(data.get('location') || '').trim();
+    var maxPrice = Number(data.get('maxPrice') || 0);
+    if (!title || !Number.isFinite(maxPrice) || maxPrice < 0) return;
+    var need = {
+      id: Store.newId(),
+      title: title,
+      category: category,
+      location: location,
+      maxPrice: maxPrice,
+      status: 'pending',
+      createdAt: Date.now()
+    };
+
+    function finishSubmission(message) {
+      needForm.reset();
+      showNotice(message, false);
+      document.getElementById('needs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    if (Api && Api.isConfigured()) {
+      Api.request('/api/needs', { method: 'POST', body: need })
+        .then(function () { finishSubmission('درخواست نیاز ثبت شد و پس از تأیید مدیر در سایت نمایش داده می‌شود.'); })
+        .catch(function (error) { showNotice('ثبت نیاز انجام نشد: ' + error.message, true); });
+      return;
+    }
+
+    try {
+      var stored = window.localStorage.getItem(NEEDS_KEY);
+      var localNeeds = stored ? JSON.parse(stored) : [];
+      if (!Array.isArray(localNeeds)) throw new Error('Stored needs are invalid');
+      localNeeds.unshift(need);
+      window.localStorage.setItem(NEEDS_KEY, JSON.stringify(localNeeds));
+      needs = localNeeds;
+      renderNeeds();
+      finishSubmission('درخواست نیاز در همین مرورگر ثبت شد و پس از تأیید مدیر نمایش داده می‌شود.');
+    } catch (error) {
+      showNotice('ثبت نیاز انجام نشد؛ فضای ذخیره‌سازی مرورگر را بررسی کن.', true);
+    }
+  });
+
   window.addEventListener('storage', function (event) {
     if (event.key === Store.key) {
       if (reloadListings()) render();
     }
+    if (event.key === NEEDS_KEY && reloadLocalNeeds()) renderNeeds();
   });
 })();

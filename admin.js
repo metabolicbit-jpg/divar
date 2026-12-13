@@ -12,6 +12,9 @@
   var activeTab = 'dashboard';
   var editingId = null;
   var items = [];
+  var needs = [];
+  var needFilter = 'all';
+  var needsStorageKey = 'hommahalli.needs.v1';
   var remoteMode = Api && Api.isConfigured();
   var adminPassword = null;
   var vaultKey = null;
@@ -112,12 +115,157 @@
       });
   }
 
+  function loadLocalNeeds() {
+    try {
+      var stored = window.localStorage.getItem(needsStorageKey);
+      needs = stored ? JSON.parse(stored) : [];
+      if (!Array.isArray(needs)) throw new Error('Stored needs are invalid');
+      renderNeeds();
+      return true;
+    } catch (error) {
+      needs = [];
+      showNotice('نیازهای محلی خوانده نشدند؛ داده‌ها معتبر نیستند یا فضای ذخیره‌سازی در دسترس نیست.', true);
+      renderNeeds();
+      return false;
+    }
+  }
+
+  function loadRemoteNeeds() {
+    return Api.request('/api/admin/needs', authOptions('GET'))
+      .then(function (payload) {
+        if (!Array.isArray(payload.needs)) throw new Error('پاسخ نیازهای Worker معتبر نیست.');
+        needs = payload.needs;
+        renderNeeds();
+      })
+      .catch(function (error) {
+        showNotice('دریافت درخواست‌های نیاز ناموفق بود: ' + error.message, true);
+      });
+  }
+
   function updateCounts() {
     document.getElementById('count-all').textContent = number.format(items.length);
     ['pending', 'approved', 'rejected'].forEach(function (status) {
       var count = items.filter(function (item) { return item.status === status; }).length;
       document.getElementById('count-' + status).textContent = number.format(count);
     });
+    document.getElementById('count-needs-pending').textContent =
+      number.format(needs.filter(function (need) { return need.status === 'pending'; }).length);
+  }
+
+  function matchingNeedAds(need) {
+    var title = String(need.title || '').toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+    var location = String(need.location || '').toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+    var words = title.split(/\s+/).filter(function (word) { return word.length > 2; });
+    return items.filter(function (ad) {
+      if (ad.status !== 'approved' || ad.category !== need.category) return false;
+      if (Number(need.maxPrice) > 0 && Number(ad.price) > 0 && Number(ad.price) > Number(need.maxPrice)) return false;
+      var adLocation = String(ad.location || '').toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+      if (location && adLocation && !location.includes(adLocation) && !adLocation.includes(location)) return false;
+      var adTitle = String(ad.title || '').toLocaleLowerCase('fa').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+      return words.some(function (word) { return adTitle.includes(word); });
+    });
+  }
+
+  function makeNeedRow(need) {
+    var row = document.createElement('article');
+    row.className = 'admin-item';
+    var main = document.createElement('div');
+    main.className = 'admin-item-main';
+    var symbol = document.createElement('span');
+    symbol.className = 'admin-item-symbol';
+    symbol.style.setProperty('--visual-bg', '#e5eef3');
+    symbol.textContent = '⌕';
+    symbol.setAttribute('aria-hidden', 'true');
+    var info = document.createElement('div');
+    var title = document.createElement('h3');
+    title.className = 'admin-item-title';
+    title.textContent = need.title;
+    var meta = document.createElement('p');
+    meta.className = 'admin-item-meta';
+    meta.textContent = (categories[need.category] || 'دسته‌بندی نشده') + ' · ' +
+      (need.location || 'هر محدوده') + ' · ' +
+      (Number(need.maxPrice) > 0 ? 'تا ' + number.format(need.maxPrice) + ' تومان' : 'بودجهٔ آزاد');
+    var badge = document.createElement('span');
+    badge.className = 'admin-item-status';
+    badge.dataset.status = need.status;
+    badge.textContent = statuses[need.status];
+    var matchCount = document.createElement('p');
+    matchCount.className = 'admin-need-matches';
+    matchCount.textContent = number.format(matchingNeedAds(need).length) + ' آگهی تأییدشدهٔ منطبق';
+    info.append(title, meta, badge, matchCount);
+    main.append(symbol, info);
+
+    var actions = document.createElement('div');
+    actions.className = 'admin-item-actions';
+    if (need.status !== 'approved') {
+      actions.append(makeAction('تأیید نیاز', 'approve', function () { changeNeedStatus(need.id, 'approved'); }));
+    }
+    if (need.status !== 'rejected') {
+      actions.append(makeAction('رد نیاز', 'reject', function () { changeNeedStatus(need.id, 'rejected'); }));
+    }
+    actions.append(makeAction('حذف', 'delete', function () { removeNeed(need.id); }));
+    row.append(main, actions);
+    return row;
+  }
+
+  function renderNeeds() {
+    var shown = needs.filter(function (need) {
+      return needFilter === 'all' || need.status === needFilter;
+    });
+    var container = document.getElementById('admin-needs-list');
+    container.replaceChildren();
+    shown.forEach(function (need) { container.append(makeNeedRow(need)); });
+    document.getElementById('admin-needs-empty').hidden = shown.length > 0;
+    document.getElementById('admin-needs-count').textContent =
+      number.format(needs.length) + ' درخواست';
+    document.getElementById('count-needs-pending').textContent =
+      number.format(needs.filter(function (need) { return need.status === 'pending'; }).length);
+  }
+
+  function changeNeedStatus(id, status) {
+    if (remoteMode) {
+      Api.request('/api/admin/needs/' + encodeURIComponent(id), authOptions('PATCH', { status: status }))
+        .then(function () {
+          return loadRemoteNeeds().then(function () {
+            showNotice('وضعیت درخواست نیاز در سرور به‌روزرسانی شد.', false);
+          });
+        })
+        .catch(function (error) { showNotice('به‌روزرسانی درخواست انجام نشد: ' + error.message, true); });
+      return;
+    }
+    var updated = needs.map(function (need) {
+      if (need.id !== id) return need;
+      return Object.assign({}, need, { status: status });
+    });
+    try {
+      window.localStorage.setItem(needsStorageKey, JSON.stringify(updated));
+      needs = updated;
+      renderNeeds();
+      showNotice('وضعیت نیاز در همین مرورگر به‌روزرسانی شد.', false);
+    } catch (error) {
+      showNotice('ذخیرهٔ وضعیت نیاز انجام نشد: ' + error.message, true);
+    }
+  }
+
+  function removeNeed(id) {
+    if (!window.confirm(remoteMode ? 'این درخواست از سرور حذف شود؟' : 'این درخواست از همین مرورگر حذف شود؟')) return;
+    if (remoteMode) {
+      Api.request('/api/admin/needs/' + encodeURIComponent(id), authOptions('DELETE'))
+        .then(function () {
+          return loadRemoteNeeds().then(function () { showNotice('درخواست نیاز حذف شد.', false); });
+        })
+        .catch(function (error) { showNotice('حذف درخواست انجام نشد: ' + error.message, true); });
+      return;
+    }
+    var remaining = needs.filter(function (need) { return need.id !== id; });
+    try {
+      window.localStorage.setItem(needsStorageKey, JSON.stringify(remaining));
+      needs = remaining;
+      renderNeeds();
+      showNotice('درخواست از همین مرورگر حذف شد.', false);
+    } catch (error) {
+      showNotice('حذف درخواست انجام نشد: ' + error.message, true);
+    }
   }
 
   function makeAction(label, className, handler) {
@@ -208,10 +356,17 @@
         status: status,
         tag: status === 'approved' ? 'تأییدشده' : (status === 'rejected' ? 'ردشده' : 'در انتظار بررسی')
       })).then(function (payload) {
-        var message = payload.publication && payload.publication.error
+        var message = payload.needNotification && payload.needNotification.error
+          ? 'وضعیت آگهی ذخیره شد، اما اعلان تطبیق نیاز در ایتا ناموفق بود: ' + payload.needNotification.error
+          : payload.matchingNeeds
+            ? 'آگهی تأیید شد و با ' + number.format(payload.matchingNeeds) + ' نیاز فعال تطبیق دارد.'
+            : payload.publication && payload.publication.error
           ? 'وضعیت ذخیره شد، اما ارسال خودکار ایتا ناموفق بود: ' + payload.publication.error
           : 'وضعیت آگهی در سرور به‌روزرسانی شد.';
-        return loadRemote().then(function () { showNotice(message, !!(payload.publication && payload.publication.error)); });
+        return Promise.all([loadRemote(), loadRemoteNeeds()]).then(function () {
+          showNotice(message, !!((payload.publication && payload.publication.error) ||
+            (payload.needNotification && payload.needNotification.error)));
+        });
       }).catch(function (error) {
         showNotice('به‌روزرسانی وضعیت انجام نشد: ' + error.message, true);
       });
@@ -324,6 +479,7 @@
     formSettings.elements.eitaaToGroup.checked = settings.eitaaToGroup === true;
     formSettings.elements.notifyNewAds.checked = settings.notifyNewAds === true;
     formSettings.elements.autoPostApproved.checked = settings.autoPostApproved === true;
+    formSettings.elements.notifyMatchedNeeds.checked = settings.notifyMatchedNeeds === true;
   }
 
   var formSettings = document.getElementById('settings-form');
@@ -368,6 +524,17 @@
         tab.classList.toggle('active', active);
         tab.setAttribute('aria-pressed', String(active));
       });
+      document.querySelectorAll('[data-need-filter]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          needFilter = button.dataset.needFilter;
+          document.querySelectorAll('[data-need-filter]').forEach(function (tab) {
+            var active = tab === button;
+            tab.classList.toggle('active', active);
+            tab.setAttribute('aria-pressed', String(active));
+          });
+          renderNeeds();
+        });
+      });
       render();
     });
   });
@@ -387,6 +554,7 @@
   form.addEventListener('submit', saveEditor);
   window.addEventListener('storage', function (event) {
     if (!remoteMode && event.key === Store.key && loadLocal()) render();
+    if (!remoteMode && event.key === needsStorageKey) loadLocalNeeds();
   });
 
   document.getElementById('api-base-url').value = Api ? Api.getBaseUrl() : '';
@@ -403,6 +571,7 @@
     showPrivateContent(true);
     setActiveTab('dashboard');
     if (loadLocal()) render();
+    loadLocalNeeds();
   }
 
   document.getElementById('api-url-form').addEventListener('submit', function (event) {
@@ -428,13 +597,14 @@
         adminPassword = password;
         document.getElementById('remote-password').value = '';
         showPrivateContent(true);
-        return Promise.all([loadRemote(), loadSettings(), loadIntegrationStatus()]);
+        return Promise.all([loadRemote(), loadRemoteNeeds(), loadSettings(), loadIntegrationStatus()]);
       })
       .catch(function (error) { showNotice(error.message, true); });
   });
   document.getElementById('remote-logout').addEventListener('click', function () {
     adminPassword = null;
     items = [];
+    needs = [];
     setActiveTab('dashboard');
     showPrivateContent(false);
     notice.hidden = true;
@@ -451,7 +621,8 @@
       eitaaToChannel: formSettings.elements.eitaaToChannel.checked,
       eitaaToGroup: formSettings.elements.eitaaToGroup.checked,
       notifyNewAds: formSettings.elements.notifyNewAds.checked,
-      autoPostApproved: formSettings.elements.autoPostApproved.checked
+      autoPostApproved: formSettings.elements.autoPostApproved.checked,
+      notifyMatchedNeeds: formSettings.elements.notifyMatchedNeeds.checked
     };
     Api.request('/api/admin/settings', authOptions('PUT', settings))
       .then(function () { showNotice('تنظیمات سایت در JSONBin ذخیره شد.', false); })

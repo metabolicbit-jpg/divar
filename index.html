@@ -22,6 +22,7 @@
     <nav class="main-nav" aria-label="ناوبری اصلی">
       <a class="nav-link active" href="#listings">آگهی‌ها</a>
       <a class="nav-link" href="#featured">پربازدیدها</a>
+      <a class="nav-link" href="#needs">نیازهای محله</a>
       <a class="nav-link" href="#how-it-works">راهنما</a>
     </nav>
     <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تغییر پوسته">◐</button>
@@ -87,6 +88,48 @@
       </div>
       <div class="featured-track" id="featured-track" aria-live="polite"></div>
       <p class="empty-state" id="featured-empty" hidden>هنوز آگهی تأییدشده‌ای برای نمایش وجود ندارد.</p>
+    </section>
+
+    <section class="needs-section" id="needs" aria-labelledby="needs-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">همسایه‌ها دنبال چه هستند؟</p>
+          <h2 id="needs-title">نیازهای محله</h2>
+        </div>
+        <span class="heading-note" id="needs-count" aria-live="polite"></span>
+      </div>
+      <div class="needs-intro">
+        <span class="needs-intro-icon" aria-hidden="true">⌕</span>
+        <p>چیزی لازم داری؟ نیازت را ثبت کن. پس از تأیید مدیر، درخواست و آگهی‌های مشابه اینجا برای همه نمایش داده می‌شوند؛ شماره یا اطلاعات شخصی ننویس.</p>
+      </div>
+      <form class="need-form" id="need-form">
+        <div class="need-form-grid">
+          <label>
+            <span class="field-label">چی لازم داری؟</span>
+            <input class="field-input" name="title" maxlength="70" required placeholder="مثلاً دوچرخهٔ شهری">
+          </label>
+          <label>
+            <span class="field-label">دسته‌بندی</span>
+            <select class="field-input" name="category" required>
+              <option value="home">خانه و زندگی</option>
+              <option value="digital">دیجیتال</option>
+              <option value="hobby">سرگرمی</option>
+              <option value="sport">ورزش</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-label">محدودهٔ دلخواه (اختیاری)</span>
+            <input class="field-input" name="location" maxlength="40" placeholder="مثلاً مرکز شهر">
+          </label>
+          <label>
+            <span class="field-label">حداکثر بودجه (تومان، اختیاری)</span>
+            <input class="field-input" name="maxPrice" type="number" min="0" inputmode="numeric" placeholder="بدون محدودیت">
+          </label>
+        </div>
+        <button class="button button-primary" type="submit">ثبت نیاز برای بررسی</button>
+      </form>
+      <div class="needs-list" id="needs-list" aria-live="polite"></div>
+      <p class="empty-state" id="needs-empty" hidden>هنوز نیازی ثبت نشده؛ اولین نفر باش و نیازت را بنویس.</p>
     </section>
 
     <section class="listings-section" id="listings" aria-labelledby="listings-title">
@@ -165,6 +208,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg>
       <span>آگهی‌ها</span>
     </a>
+    <a class="mobile-nav-item" href="#needs" data-mobile-tab="needs" aria-label="نیازهای محله">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M8 10.8h5.6M10.8 8v5.6"/></svg>
+      <span>نیازها</span>
+    </a>
     <button class="mobile-nav-item mobile-nav-post" type="button" data-open-dialog data-mobile-tab="post" aria-label="ثبت آگهی">
       <span class="mobile-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
       <span>ثبت آگهی</span>
@@ -172,10 +219,6 @@
     <a class="mobile-nav-item" href="#featured" data-mobile-tab="featured" aria-label="پربازدیدها">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
       <span>پربازدیدها</span>
-    </a>
-    <a class="mobile-nav-item" href="admin.html" data-mobile-tab="admin" aria-label="پنل مدیریت">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".7"/><circle cx="7" cy="12" r=".7"/><circle cx="7" cy="18" r=".7"/></svg>
-      <span>مدیریت</span>
     </a>
   </nav>
 </body>
