@@ -21,6 +21,49 @@
     notice.hidden = false;
   }
 
+  function setMobileTab(tab) {
+    document.querySelectorAll('[data-mobile-tab]').forEach(function (item) {
+      var selected = item.dataset.mobileTab === tab;
+      item.classList.toggle('active', selected);
+      if (item.tagName === 'BUTTON') item.setAttribute('aria-pressed', String(selected));
+      else if (selected) item.setAttribute('aria-current', 'location');
+      else item.removeAttribute('aria-current');
+    });
+  }
+
+  document.querySelectorAll('.mobile-nav [data-mobile-tab]').forEach(function (item) {
+    item.addEventListener('click', function () { setMobileTab(item.dataset.mobileTab); });
+  });
+  var sectionTabs = new Map([
+    [document.getElementById('home'), 'home'],
+    [document.getElementById('featured'), 'featured'],
+    [document.getElementById('listings'), 'listings']
+  ]);
+  function updateMobileTabOnScroll() {
+    if (dialog.open) return;
+    var active = 'home';
+    var threshold = window.innerHeight * 0.35;
+    sectionTabs.forEach(function (tab, section) {
+      if (section.getBoundingClientRect().top <= threshold) active = tab;
+    });
+    setMobileTab(active);
+  }
+  var scrollUpdatePending = false;
+  window.addEventListener('scroll', function () {
+    if (scrollUpdatePending) return;
+    scrollUpdatePending = true;
+    window.requestAnimationFrame(function () {
+      scrollUpdatePending = false;
+      updateMobileTabOnScroll();
+    });
+  }, { passive: true });
+  window.addEventListener('hashchange', updateMobileTabOnScroll);
+  dialog.addEventListener('close', updateMobileTabOnScroll);
+  var initialTab = window.location.hash === '#listings' || window.location.hash === '#featured'
+    ? window.location.hash.slice(1)
+    : 'home';
+  setMobileTab(initialTab);
+
   function reloadListings() {
     try {
       listings = Store.read();

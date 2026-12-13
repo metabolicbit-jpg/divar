@@ -27,12 +27,12 @@
     <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تغییر پوسته">◐</button>
     <button class="button button-primary header-post" type="button" data-open-dialog>
       <span aria-hidden="true">＋</span>
-      ثبت آگهی
+      <span class="header-post-label">ثبت آگهی</span>
     </button>
   </header>
 
   <main>
-    <section class="hero" aria-labelledby="hero-title">
+    <section class="hero" id="home" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-dot"></span> خریدوفروش در نزدیکی تو</p>
         <h1 id="hero-title">چیزهای خوب،<br><span>نزدیک‌تر از همیشه.</span></h1>
@@ -157,11 +157,26 @@
     </form>
   </dialog>
   <nav class="mobile-nav" aria-label="ناوبری سریع">
-    <a href="#" aria-label="خانه">⌂<span>خانه</span></a>
-    <a href="#listings" aria-label="آگهی‌ها">▦<span>آگهی‌ها</span></a>
-    <button type="button" data-open-dialog aria-label="ثبت آگهی">＋<span>ثبت آگهی</span></button>
-    <a href="#featured" aria-label="پربازدیدها">✦<span>پربازدیدها</span></a>
-    <a href="admin.html" aria-label="پنل مدیریت">☷<span>مدیریت</span></a>
+    <a class="mobile-nav-item" href="#home" data-mobile-tab="home" aria-label="خانه">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 10 8.5-7 8.5 7v10.5h-6v-6h-5v6h-6z"/></svg>
+      <span>خانه</span>
+    </a>
+    <a class="mobile-nav-item" href="#listings" data-mobile-tab="listings" aria-label="آگهی‌ها">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg>
+      <span>آگهی‌ها</span>
+    </a>
+    <button class="mobile-nav-item mobile-nav-post" type="button" data-open-dialog data-mobile-tab="post" aria-label="ثبت آگهی">
+      <span class="mobile-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span>ثبت آگهی</span>
+    </button>
+    <a class="mobile-nav-item" href="#featured" data-mobile-tab="featured" aria-label="پربازدیدها">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
+      <span>پربازدیدها</span>
+    </a>
+    <a class="mobile-nav-item" href="admin.html" data-mobile-tab="admin" aria-label="پنل مدیریت">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".7"/><circle cx="7" cy="12" r=".7"/><circle cx="7" cy="18" r=".7"/></svg>
+      <span>مدیریت</span>
+    </a>
   </nav>
 </body>
 </html>
