@@ -24,6 +24,7 @@
       <span class="eyebrow">مدیریت آگهی‌ها</span>
       <h1>پنل مدیریت</h1>
     </div>
+    <button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="تغییر پوسته">◐</button>
     <a class="button button-dark" href="index.html">دیدن سایت</a>
   </header>
 
@@ -63,6 +64,14 @@
       </form>
     </section>
 
+    <nav class="admin-tabs" id="admin-tabs" role="tablist" aria-label="بخش‌های پنل" hidden>
+      <button class="admin-tab active" type="button" role="tab" aria-selected="true" data-admin-tab="dashboard">داشبورد</button>
+      <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="ads">آگهی‌ها</button>
+      <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="settings">تنظیمات و اتصال‌ها</button>
+      <button class="admin-tab" type="button" role="tab" aria-selected="false" data-admin-tab="vault">گاوصندوق کلیدها</button>
+    </nav>
+
+    <section class="admin-panel" data-admin-panel="settings" role="tabpanel" hidden>
     <section class="integration-settings" id="integration-settings" hidden>
       <div class="admin-section-heading">
         <div>
@@ -75,8 +84,13 @@
       <div class="integration-status" id="integration-status" aria-live="polite"></div>
       <div class="integration-actions">
         <button class="button button-quiet" id="test-jsonbin" type="button">آزمایش اتصال JSONBin</button>
-        <button class="button button-quiet" id="test-eitaa" type="button">ارسال پیام آزمایشی ایتا</button>
+        <button class="button button-quiet" id="test-eitaa-channel" type="button">آزمایش کانال ایتا</button>
+        <button class="button button-quiet" id="test-eitaa-group" type="button">آزمایش گروه ایتا</button>
+        <button class="button button-quiet" id="test-eitaa" type="button">آزمایش مقصدهای انتخاب‌شده</button>
+        <button class="button button-quiet" id="test-imgbb" type="button">آزمایش imgbb</button>
+        <button class="button button-quiet" id="test-worker" type="button">عیب‌یابی Worker</button>
       </div>
+      <p class="settings-help">برای imgbb، کلید را فقط به‌صورت secret با نام <code>IMGBB_API_KEY</code> در Cloudflare Worker تنظیم کن. تغییر رمز مدیریت نیز از Cloudflare با جایگزینی secret به نام <code>ADMIN_PASSWORD</code> انجام می‌شود.</p>
       <form class="settings-form" id="settings-form">
         <label class="field-label" for="setting-site-title">عنوان سایت</label>
         <input class="field-input" id="setting-site-title" name="siteTitle" maxlength="50" required>
@@ -103,32 +117,73 @@
         <button class="button button-primary" type="submit">ذخیرهٔ تنظیمات</button>
       </form>
     </section>
+    <div class="settings-placeholder" id="settings-placeholder">برای تنظیم اتصال‌ها، ابتدا به Worker وارد شو.</div>
+    </section>
 
     <div class="admin-notice" id="admin-notice" role="status" aria-live="polite" hidden></div>
 
-    <section class="admin-stats" data-remote-private aria-label="خلاصهٔ آگهی‌ها">
-      <article class="stat-card"><span>همهٔ آگهی‌ها</span><b id="count-all">۰</b></article>
-      <article class="stat-card pending-stat"><span>در انتظار بررسی</span><b id="count-pending">۰</b></article>
-      <article class="stat-card approved-stat"><span>تأییدشده</span><b id="count-approved">۰</b></article>
-      <article class="stat-card rejected-stat"><span>ردشده</span><b id="count-rejected">۰</b></article>
+    <section class="admin-panel" data-admin-panel="dashboard" role="tabpanel">
+      <section class="admin-stats" data-remote-private aria-label="خلاصهٔ آگهی‌ها">
+        <article class="stat-card"><span>همهٔ آگهی‌ها</span><b id="count-all">۰</b></article>
+        <article class="stat-card pending-stat"><span>در انتظار بررسی</span><b id="count-pending">۰</b></article>
+        <article class="stat-card approved-stat"><span>تأییدشده</span><b id="count-approved">۰</b></article>
+        <article class="stat-card rejected-stat"><span>ردشده</span><b id="count-rejected">۰</b></article>
+      </section>
+      <section class="dashboard-hint" data-remote-private>
+        <p class="eyebrow">مدیریت سریع</p>
+        <h2>از اینجا همه‌چیز را پیگیری کن.</h2>
+        <p>آگهی‌های تازه را بررسی کن، وضعیت اتصال‌ها را آزمایش کن و تنظیمات سایت را به‌روزرسانی کن.</p>
+        <button class="button button-primary" type="button" data-jump-tab="ads">رفتن به فهرست آگهی‌ها</button>
+      </section>
     </section>
 
-    <section class="admin-list-section" data-remote-private aria-labelledby="admin-list-title">
-      <div class="admin-section-heading">
-        <div>
-          <p class="eyebrow">بازبینی و ویرایش</p>
-          <h2 id="admin-list-title">آگهی‌ها</h2>
+    <section class="admin-panel" data-admin-panel="ads" role="tabpanel" hidden>
+      <section class="admin-list-section" data-remote-private aria-labelledby="admin-list-title">
+        <div class="admin-section-heading">
+          <div>
+            <p class="eyebrow">بازبینی و ویرایش</p>
+            <h2 id="admin-list-title">آگهی‌ها</h2>
+          </div>
+          <button class="button button-primary" type="button" id="add-listing">＋ آگهی تازه</button>
         </div>
-        <button class="button button-primary" type="button" id="add-listing">＋ آگهی تازه</button>
-      </div>
-      <div class="admin-filters" role="group" aria-label="فیلتر وضعیت">
-        <button class="filter-button active" type="button" data-filter="all" aria-pressed="true">همه</button>
-        <button class="filter-button" type="button" data-filter="pending" aria-pressed="false">در انتظار</button>
-        <button class="filter-button" type="button" data-filter="approved" aria-pressed="false">تأییدشده</button>
-        <button class="filter-button" type="button" data-filter="rejected" aria-pressed="false">ردشده</button>
-      </div>
-      <div class="admin-list" id="admin-list"></div>
-      <p class="admin-empty" id="admin-empty" hidden>در این بخش آگهی‌ای وجود ندارد.</p>
+        <label class="sr-only" for="admin-search">جست‌وجو در آگهی‌ها</label>
+        <input class="field-input admin-search" id="admin-search" type="search" placeholder="جست‌وجوی عنوان یا محدوده">
+        <div class="admin-filters" role="group" aria-label="فیلتر وضعیت">
+          <button class="filter-button active" type="button" data-filter="all" aria-pressed="true">همه</button>
+          <button class="filter-button" type="button" data-filter="pending" aria-pressed="false">در انتظار</button>
+          <button class="filter-button" type="button" data-filter="approved" aria-pressed="false">تأییدشده</button>
+          <button class="filter-button" type="button" data-filter="rejected" aria-pressed="false">ردشده</button>
+        </div>
+        <div class="admin-list" id="admin-list"></div>
+        <p class="admin-empty" id="admin-empty" hidden>در این بخش آگهی‌ای وجود ندارد.</p>
+      </section>
+    </section>
+
+    <section class="admin-panel" data-admin-panel="vault" role="tabpanel" hidden>
+      <section class="vault-card">
+        <div>
+          <p class="eyebrow">ذخیرهٔ محلی رمزگذاری‌شده</p>
+          <h2>گاوصندوق کلیدها</h2>
+          <p class="settings-help">این گاوصندوق فقط روی همین مرورگر است و با گذرواژهٔ جداگانه رمزگذاری می‌شود. کلیدهای اصلی ایتا، JSONBin و Worker را اینجا ذخیره نکن؛ آن‌ها باید در Cloudflare secrets بمانند. اگر گذرواژهٔ گاوصندوق را فراموش کنی، داده‌ها قابل بازیابی نیستند.</p>
+        </div>
+        <form id="vault-unlock-form">
+          <label class="field-label" for="vault-password">گذرواژهٔ گاوصندوق</label>
+          <input class="field-input" id="vault-password" type="password" minlength="12" autocomplete="current-password" required>
+          <div class="dialog-actions">
+            <button class="button button-primary" type="submit" id="vault-unlock">ساختن / بازکردن گاوصندوق</button>
+            <button class="button button-quiet" type="button" id="vault-lock" hidden>قفل‌کردن</button>
+          </div>
+        </form>
+        <form class="vault-add-form" id="vault-add-form" hidden>
+          <label class="field-label" for="vault-label">نام کلید</label>
+          <input class="field-input" id="vault-label" maxlength="60" required placeholder="مثلاً کلید آزمایشی">
+          <label class="field-label" for="vault-value">مقدار</label>
+          <input class="field-input" id="vault-value" type="password" maxlength="4000" required>
+          <button class="button button-primary" type="submit">افزودن به گاوصندوق</button>
+        </form>
+        <p class="vault-status" id="vault-status" role="status" aria-live="polite"></p>
+        <div class="vault-list" id="vault-list"></div>
+      </section>
     </section>
   </main>
 
@@ -151,6 +206,8 @@
             <option value="digital">دیجیتال</option>
             <option value="hobby">سرگرمی</option>
             <option value="sport">ورزش</option>
+            <option value="needs">نیازمندی</option>
+            <option value="exchange">معاوضه</option>
           </select>
         </div>
         <div>
@@ -160,6 +217,8 @@
       </div>
       <label class="field-label" for="edit-location">محدوده</label>
       <input class="field-input" id="edit-location" name="location" maxlength="40" required>
+      <label class="field-label" for="edit-image">پیوند عکس (اختیاری)</label>
+      <input class="field-input" id="edit-image" name="imageUrl" type="url">
       <label class="field-label" for="edit-status">وضعیت</label>
       <select class="field-input" id="edit-status" name="status">
         <option value="pending">در انتظار بررسی</option>

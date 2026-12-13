@@ -14,7 +14,7 @@ const DEFAULT_SETTINGS = {
   autoPostApproved: false
 };
 
-const CATEGORIES = new Set(['digital', 'home', 'hobby', 'sport']);
+const CATEGORIES = new Set(['digital', 'home', 'hobby', 'sport', 'needs', 'exchange']);
 const STATUSES = new Set(['pending', 'approved', 'rejected']);
 
 function json(data, status = 200, headers = {}) {
@@ -97,9 +97,17 @@ function validateListing(value, allowStatus = true) {
   const category = String(value.category || '');
   const location = String(value.location || '').trim();
   const price = Number(value.price);
+  const imageUrl = String(value.imageUrl || '').trim();
   if (!title || title.length > 70 || !CATEGORIES.has(category) ||
       !location || location.length > 40 || !Number.isFinite(price) || price < 0) {
     throw new HttpError(400, 'عنوان، دسته‌بندی، محدوده یا قیمت آگهی معتبر نیست.');
+  }
+  if (imageUrl) {
+    try {
+      if (new URL(imageUrl).protocol !== 'https:' || imageUrl.length > 1500) throw new Error();
+    } catch {
+      throw new HttpError(400, 'پیوند عکس باید HTTPS معتبر و حداکثر ۱۵۰۰ نویسه باشد.');
+    }
   }
   const status = allowStatus ? String(value.status || 'pending') : 'pending';
   if (!STATUSES.has(status)) throw new HttpError(400, 'وضعیت آگهی معتبر نیست.');
@@ -109,6 +117,7 @@ function validateListing(value, allowStatus = true) {
     category,
     location,
     price,
+    imageUrl,
     symbol: String(value.symbol || '✿').slice(0, 8),
     color: /^#[0-9a-f]{6}$/i.test(String(value.color || '')) ? value.color : '#e8e4d8',
     tag: String(value.tag || 'در انتظار بررسی').slice(0, 40),
@@ -204,6 +213,23 @@ async function sendToDestinations(env, destinations, text) {
   return { sent: results.length };
 }
 
+async function testImgbb(env) {
+  if (!env.IMGBB_API_KEY) throw new HttpError(503, 'کلید imgbb در تنظیمات Worker ثبت نشده است.');
+  const body = new URLSearchParams({
+    image: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0y8AAAAASUVORK5CYII=',
+    expiration: '60'
+  });
+  const response = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(env.IMGBB_API_KEY)}`, {
+    method: 'POST',
+    body
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.success !== true) {
+    throw new HttpError(502, `آزمایش imgbb ناموفق بود (HTTP ${response.status}).`);
+  }
+  return { connected: true };
+}
+
 function listingMessage(item) {
   return `${item.title}\n${item.location} · ${item.price ? `${item.price} تومان` : 'توافقی'}\n${item.tag}`;
 }
@@ -270,6 +296,7 @@ async function handle(request, env) {
       return json({
         jsonbinConfigured: Boolean(env.JSONBIN_BIN_ID && env.JSONBIN_MASTER_KEY),
         eitaaConfigured: Boolean(env.EITAA_BOT_TOKEN),
+        imgbbConfigured: Boolean(env.IMGBB_API_KEY),
         adminPasswordConfigured: Boolean(env.ADMIN_PASSWORD)
       });
     }
@@ -281,9 +308,19 @@ async function handle(request, env) {
 
     if (path === '/api/admin/integrations/eitaa/test' && method === 'POST') {
       const store = await readStore(env);
-      const destinations = eitaaDestinations(store.settings);
+      const body = await readJson(request);
+      let destinations;
+      if (body.target === 'channel') destinations = store.settings.eitaaChatId ? [store.settings.eitaaChatId] : [];
+      else if (body.target === 'group') destinations = store.settings.eitaaGroupId ? [store.settings.eitaaGroupId] : [];
+      else if (!body.target || body.target === 'selected') destinations = eitaaDestinations(store.settings);
+      else throw new HttpError(400, 'مقصد آزمایش ایتا معتبر نیست.');
       const result = await sendToDestinations(env, destinations, 'پیام آزمایشی اتصال ایتا از پنل هم‌محله');
       return json({ connected: true, destinations: result.sent });
+    }
+
+    if (path === '/api/admin/integrations/imgbb/test' && method === 'POST') {
+      await readJson(request);
+      return json(await testImgbb(env));
     }
 
     if (path === '/api/admin/settings' && method === 'GET') {

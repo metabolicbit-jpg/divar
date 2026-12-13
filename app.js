@@ -4,6 +4,7 @@
   var Store = window.HommahStore;
   var Api = window.DivarApi;
   var grid = document.getElementById('listing-grid');
+  var featuredTrack = document.getElementById('featured-track');
   var searchInput = document.getElementById('search-input');
   var resultsCount = document.getElementById('results-count');
   var emptyState = document.getElementById('empty-state');
@@ -71,8 +72,10 @@
   }
 
   function makeCard(item) {
-    var card = document.createElement('article');
+    var card = document.createElement('a');
     card.className = 'listing-card';
+    card.href = 'listing.html?id=' + encodeURIComponent(item.id);
+    card.setAttribute('aria-label', 'مشاهدهٔ آگهی ' + item.title);
 
     var visual = document.createElement('div');
     visual.className = 'listing-visual';
@@ -87,6 +90,16 @@
     symbol.setAttribute('aria-hidden', 'true');
     symbol.textContent = item.symbol;
     visual.append(tag, symbol);
+    if (item.imageUrl) {
+      var image = document.createElement('img');
+      image.className = 'listing-image';
+      image.src = item.imageUrl;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.addEventListener('load', function () { symbol.hidden = true; });
+      visual.append(image);
+    }
 
     var content = document.createElement('div');
     content.className = 'listing-content';
@@ -125,6 +138,16 @@
 
     grid.replaceChildren();
     filtered.forEach(function (item) { grid.append(makeCard(item)); });
+    var featured = listings.filter(function (item) { return item.status === 'approved'; })
+      .slice().sort(function (left, right) { return Number(right.createdAt || 0) - Number(left.createdAt || 0); })
+      .slice(0, 8);
+    featuredTrack.replaceChildren();
+    featured.forEach(function (item) {
+      var slide = makeCard(item);
+      slide.classList.add('featured-card');
+      featuredTrack.append(slide);
+    });
+    document.getElementById('featured-empty').hidden = featured.length > 0;
     resultsCount.textContent = faNumber.format(filtered.length) + ' آگهی';
     emptyState.hidden = filtered.length !== 0;
   }
@@ -154,8 +177,29 @@
     render();
     document.getElementById('listings').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  searchInput.addEventListener('input', render);
 
+  function isHttpsUrl(value) {
+    try { return new URL(value).protocol === 'https:'; } catch (error) { return false; }
+  }
+  searchInput.addEventListener('input', render);
+  document.getElementById('featured-prev').addEventListener('click', function () {
+    featuredTrack.scrollBy({ left: featuredTrack.clientWidth * (document.documentElement.dir === 'rtl' ? 1 : -1), behavior: 'smooth' });
+  });
+  document.getElementById('featured-next').addEventListener('click', function () {
+    featuredTrack.scrollBy({ left: featuredTrack.clientWidth * (document.documentElement.dir === 'rtl' ? -1 : 1), behavior: 'smooth' });
+  });
+
+  document.getElementById('theme-toggle').addEventListener('click', function () {
+    var dark = document.body.classList.toggle('dark-theme');
+    try { window.localStorage.setItem('hommahalli.theme', dark ? 'dark' : 'light'); } catch (error) {
+      showNotice('تنظیم پوسته ذخیره نشد؛ ممکن است پس از تازه‌سازی بازنشانی شود.', true);
+    }
+  });
+  try {
+    if (window.localStorage.getItem('hommahalli.theme') === 'dark') document.body.classList.add('dark-theme');
+  } catch (error) {
+    showNotice('تنظیم پوستهٔ ذخیره‌شده خوانده نشد.', true);
+  }
   document.querySelectorAll('[data-open-dialog]').forEach(function (button) {
     button.addEventListener('click', function () { dialog.showModal(); });
   });
@@ -173,13 +217,20 @@
     var location = String(data.get('location') || '').trim();
     var price = Number(data.get('price'));
     var category = String(data.get('category') || 'home');
+    var imageUrl = String(data.get('imageUrl') || '').trim();
     if (!title || !location || !Number.isFinite(price) || price < 0) return;
+    if (imageUrl && !isHttpsUrl(imageUrl)) {
+      showNotice('پیوند عکس باید با HTTPS شروع شود.', true);
+      return;
+    }
 
     var styles = {
       digital: { symbol: '📦', color: '#e7e8f2' },
       home: { symbol: '🪴', color: '#e8e4d8' },
       hobby: { symbol: '✿', color: '#f3e3df' },
-      sport: { symbol: '⚽', color: '#e1eee9' }
+      sport: { symbol: '⚽', color: '#e1eee9' },
+      needs: { symbol: '⌕', color: '#e6edf2' },
+      exchange: { symbol: '⇄', color: '#f1e7d8' }
     };
     var visual = styles[category] || styles.home;
     var newListing = {
@@ -188,6 +239,7 @@
       category: category,
       location: location,
       price: price,
+      imageUrl: imageUrl,
       symbol: visual.symbol,
       color: visual.color,
       tag: 'در انتظار بررسی',

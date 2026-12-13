@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f4">
+  <meta name="robots" content="index,follow">
+  <title>جزئیات آگهی | هم‌محله</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="api-config.js" defer></script>
+  <script src="api.js" defer></script>
+  <script src="store.js" defer></script>
+  <script src="listing.js" defer></script>
+</head>
+<body class="listing-page">
+  <header class="site-header">
+    <a class="brand" href="index.html" aria-label="بازگشت به هم‌محله">
+      <span class="brand-mark" aria-hidden="true">هـ</span>
+      <span>هم‌محله</span>
+    </a>
+    <nav class="main-nav" aria-label="ناوبری اصلی">
+      <a class="nav-link" href="index.html#listings">آگهی‌ها</a>
+      <a class="nav-link" href="index.html#featured">پربازدیدها</a>
+    </nav>
+    <a class="button button-primary" href="index.html#listings">بازگشت به آگهی‌ها</a>
+  </header>
+  <main class="listing-detail-main">
+    <p class="site-notice" id="detail-status" role="status" aria-live="polite">در حال بارگذاری آگهی…</p>
+    <article class="listing-detail-card" id="listing-detail" hidden>
+      <div class="detail-visual" id="detail-visual"></div>
+      <div class="detail-content">
+        <p class="eyebrow" id="detail-category"></p>
+        <h1 id="detail-title"></h1>
+        <p class="detail-tag" id="detail-tag"></p>
+        <p class="detail-location"><span aria-hidden="true">⌖</span> <span id="detail-location-text"></span></p>
+        <p class="detail-price" id="detail-price"></p>
+        <p class="detail-safety">پیش از معامله، کالا را حضوری بررسی کن و اطلاعات یا پول را برای افراد ناشناس نفرست.</p>
+        <div class="detail-actions">
+          <button class="button button-primary" id="share-listing" type="button">اشتراک‌گذاری آگهی</button>
+          <a class="button button-dark" href="index.html#listings">دیدن آگهی‌های دیگر</a>
+        </div>
+      </div>
+    </article>
+  </main>
+  <footer class="site-footer">
+    <a class="brand footer-brand" href="index.html"><span class="brand-mark" aria-hidden="true">هـ</span><span>هم‌محله</span></a>
+    <a class="footer-admin-link" href="admin.html">پنل مدیریت</a>
+    <span class="footer-note">آگهی‌های محلی، نزدیک‌تر از همیشه</span>
+  </footer>
+</body>
+</html>

@@ -9,18 +9,28 @@
   var dialog = document.getElementById('admin-dialog');
   var form = document.getElementById('editor-form');
   var filter = 'all';
+  var activeTab = 'dashboard';
   var editingId = null;
   var items = [];
   var remoteMode = Api && Api.isConfigured();
   var adminPassword = null;
+  var vaultKey = null;
+  var vaultSalt = null;
+  var vaultEntries = [];
+  var vaultStorageKey = 'hommahalli.vault.v1';
   var number = new Intl.NumberFormat('fa-IR');
-  var categories = { digital: 'دیجیتال', home: 'خانه و زندگی', hobby: 'سرگرمی', sport: 'ورزش' };
+  var categories = {
+    digital: 'دیجیتال', home: 'خانه و زندگی', hobby: 'سرگرمی', sport: 'ورزش',
+    needs: 'نیازمندی', exchange: 'معاوضه'
+  };
   var statuses = { pending: 'در انتظار بررسی', approved: 'تأییدشده', rejected: 'ردشده' };
   var visuals = {
     digital: { symbol: '📦', color: '#e7e8f2' },
     home: { symbol: '🪴', color: '#e8e4d8' },
     hobby: { symbol: '✿', color: '#f3e3df' },
-    sport: { symbol: '⚽', color: '#e1eee9' }
+    sport: { symbol: '⚽', color: '#e1eee9' },
+    needs: { symbol: '⌕', color: '#e6edf2' },
+    exchange: { symbol: '⇄', color: '#f1e7d8' }
   };
 
   function showNotice(message, isError) {
@@ -28,6 +38,19 @@
     notice.classList.toggle('error', !!isError);
     notice.hidden = false;
   }
+
+  var themeButton = document.getElementById('admin-theme-toggle');
+  try {
+    if (window.localStorage.getItem('hommahalli.theme') === 'dark') document.body.classList.add('dark-theme');
+  } catch (error) {
+    showNotice('تنظیم پوستهٔ ذخیره‌شده خوانده نشد.', true);
+  }
+  themeButton.addEventListener('click', function () {
+    var dark = document.body.classList.toggle('dark-theme');
+    try { window.localStorage.setItem('hommahalli.theme', dark ? 'dark' : 'light'); } catch (error) {
+      showNotice('تنظیم پوسته ذخیره نشد؛ ممکن است پس از تازه‌سازی بازنشانی شود.', true);
+    }
+  });
 
   function setConnectionMessage(message, isError) {
     var status = document.getElementById('api-connection-status');
@@ -43,8 +66,27 @@
     document.querySelectorAll('[data-remote-private]').forEach(function (element) {
       element.hidden = remoteMode && !visible;
     });
-    document.getElementById('integration-settings').hidden = !remoteMode || !visible;
+    document.getElementById('admin-tabs').hidden = remoteMode && !visible;
+    document.getElementById('integration-settings').hidden =
+      !remoteMode || !visible || activeTab !== 'settings';
+    document.getElementById('settings-placeholder').hidden = remoteMode;
     document.getElementById('remote-login').hidden = !remoteMode || visible;
+    if (!remoteMode || visible) setActiveTab(activeTab);
+  }
+
+  function setActiveTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('[data-admin-tab]').forEach(function (button) {
+      var selected = button.dataset.adminTab === tab;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-selected', String(selected));
+    });
+    document.querySelectorAll('[data-admin-panel]').forEach(function (panel) {
+      panel.hidden = panel.dataset.adminPanel !== tab;
+    });
+    document.getElementById('integration-settings').hidden =
+      !remoteMode || !adminPassword || tab !== 'settings';
+    document.getElementById('settings-placeholder').hidden = remoteMode || tab !== 'settings';
   }
 
   function loadLocal() {
@@ -135,7 +177,10 @@
   function render() {
     updateCounts();
     var shown = items.filter(function (item) {
-      return filter === 'all' || item.status === filter;
+      var query = document.getElementById('admin-search').value.trim().toLocaleLowerCase('fa');
+      var matchesFilter = filter === 'all' || item.status === filter;
+      var matchesQuery = !query || (item.title + ' ' + item.location).toLocaleLowerCase('fa').includes(query);
+      return matchesFilter && matchesQuery;
     });
     list.replaceChildren();
     shown.forEach(function (item) { list.append(makeItem(item)); });
@@ -210,6 +255,7 @@
     document.getElementById('edit-category').value = item ? item.category : 'home';
     document.getElementById('edit-price').value = item ? item.price : '';
     document.getElementById('edit-location').value = item ? item.location : '';
+    document.getElementById('edit-image').value = item ? item.imageUrl || '' : '';
     document.getElementById('edit-status').value = item ? item.status : 'pending';
     dialog.showModal();
   }
@@ -222,7 +268,12 @@
     var location = String(data.get('location') || '').trim();
     var price = Number(data.get('price'));
     var status = String(data.get('status') || 'pending');
+    var imageUrl = String(data.get('imageUrl') || '').trim();
     if (!title || !location || !Number.isFinite(price) || price < 0) return;
+    if (imageUrl && !isHttpsUrl(imageUrl)) {
+      showNotice('پیوند عکس باید با HTTPS شروع شود.', true);
+      return;
+    }
 
     var visual = visuals[category] || visuals.home;
     var old = items.find(function (item) { return item.id === editingId; });
@@ -232,6 +283,7 @@
       category: category,
       location: location,
       price: price,
+      imageUrl: imageUrl,
       symbol: old ? old.symbol : visual.symbol,
       color: old ? old.color : visual.color,
       tag: status === 'approved' ? 'تأییدشده' : (status === 'rejected' ? 'ردشده' : 'در انتظار بررسی'),
@@ -290,6 +342,7 @@
         [
           ['JSONBin', status.jsonbinConfigured],
           ['توکن ایتا در Worker', status.eitaaConfigured],
+          ['کلید imgbb در Worker', status.imgbbConfigured],
           ['رمز مدیریت', status.adminPasswordConfigured]
         ].forEach(function (entry) {
           var badge = document.createElement('span');
@@ -301,8 +354,8 @@
       .catch(function (error) { showNotice('خواندن وضعیت اتصال‌ها ناموفق بود: ' + error.message, true); });
   }
 
-  function testConnection(path, successMessage) {
-    Api.request(path, authOptions('POST', {}))
+  function testConnection(path, successMessage, body) {
+    Api.request(path, authOptions('POST', body || {}))
       .then(function () { showNotice(successMessage, false); })
       .catch(function (error) { showNotice('آزمایش اتصال ناموفق بود: ' + error.message, true); });
   }
@@ -318,6 +371,13 @@
       render();
     });
   });
+  document.querySelectorAll('[data-admin-tab]').forEach(function (button) {
+    button.addEventListener('click', function () { setActiveTab(button.dataset.adminTab); });
+  });
+  document.querySelectorAll('[data-jump-tab]').forEach(function (button) {
+    button.addEventListener('click', function () { setActiveTab(button.dataset.jumpTab); });
+  });
+  document.getElementById('admin-search').addEventListener('input', render);
   document.getElementById('add-listing').addEventListener('click', function () { openEditor(null); });
   document.getElementById('close-editor').addEventListener('click', function () { dialog.close(); });
   document.getElementById('cancel-editor').addEventListener('click', function () { dialog.close(); });
@@ -337,11 +397,11 @@
       .then(function () { setConnectionMessage('Cloudflare Worker در دسترس است.', false); })
       .catch(function (error) { setConnectionMessage('اتصال به Worker ناموفق بود: ' + error.message, true); });
     showPrivateContent(false);
-    document.getElementById('remote-login').hidden = false;
   } else {
     warningText.textContent = 'حالت محلی فعال است: آگهی‌ها فقط در همین مرورگر ذخیره می‌شوند و پنل رمز ندارد. برای اتصال امن، URL یک Cloudflare Worker را وارد کن.';
     setConnectionMessage('حالت محلی فعال است؛ Worker هنوز برای این مرورگر تنظیم نشده.', false);
     showPrivateContent(true);
+    setActiveTab('dashboard');
     if (loadLocal()) render();
   }
 
@@ -375,6 +435,7 @@
   document.getElementById('remote-logout').addEventListener('click', function () {
     adminPassword = null;
     items = [];
+    setActiveTab('dashboard');
     showPrivateContent(false);
     notice.hidden = true;
   });
@@ -402,4 +463,186 @@
   document.getElementById('test-eitaa').addEventListener('click', function () {
     testConnection('/api/admin/integrations/eitaa/test', 'پیام آزمایشی به مقصدهای انتخاب‌شده ارسال شد.');
   });
+  document.getElementById('test-eitaa-channel').addEventListener('click', function () {
+    testConnection('/api/admin/integrations/eitaa/test', 'پیام آزمایشی به کانال ایتا ارسال شد.', { target: 'channel' });
+  });
+  document.getElementById('test-eitaa-group').addEventListener('click', function () {
+    testConnection('/api/admin/integrations/eitaa/test', 'پیام آزمایشی به گروه ایتا ارسال شد.', { target: 'group' });
+  });
+  document.getElementById('test-imgbb').addEventListener('click', function () {
+    testConnection('/api/admin/integrations/imgbb/test', 'آزمایش کلید imgbb موفق بود؛ تصویر آزمایشی موقت است.');
+  });
+  document.getElementById('test-worker').addEventListener('click', function () {
+    Api.request('/api/health')
+      .then(function () { showNotice('Worker پاسخ می‌دهد. برای بررسی کامل، آزمون‌های JSONBin، ایتا و imgbb را جداگانه اجرا کن.', false); })
+      .catch(function (error) { showNotice('عیب‌یابی Worker ناموفق بود: ' + error.message, true); });
+  });
+
+  function bytesToBase64(bytes) {
+    var binary = '';
+    bytes.forEach(function (byte) { binary += String.fromCharCode(byte); });
+    return window.btoa(binary);
+  }
+
+  function base64ToBytes(value) {
+    var binary = window.atob(value);
+    return Uint8Array.from(binary, function (character) { return character.charCodeAt(0); });
+  }
+
+  function deriveVaultKey(password, salt) {
+    if (!window.crypto || !window.crypto.subtle) {
+      return Promise.reject(new Error('رمزگذاری گاوصندوق در این مرورگر در دسترس نیست؛ از HTTPS استفاده کن.'));
+    }
+    return window.crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']
+    ).then(function (material) {
+      return window.crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: salt, iterations: 310000, hash: 'SHA-256' },
+        material,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    });
+  }
+
+  function saveVault() {
+    var iv = window.crypto.getRandomValues(new Uint8Array(12));
+    var bytes = new TextEncoder().encode(JSON.stringify(vaultEntries));
+    return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, vaultKey, bytes)
+      .then(function (encrypted) {
+        window.localStorage.setItem(vaultStorageKey, JSON.stringify({
+          salt: bytesToBase64(vaultSalt),
+          iv: bytesToBase64(iv),
+          ciphertext: bytesToBase64(new Uint8Array(encrypted))
+        }));
+      });
+  }
+
+  function renderVault() {
+    var container = document.getElementById('vault-list');
+    container.replaceChildren();
+    vaultEntries.forEach(function (entry, index) {
+      var row = document.createElement('div');
+      row.className = 'vault-entry';
+      var label = document.createElement('b');
+      label.textContent = entry.label;
+      var actions = document.createElement('div');
+      actions.className = 'vault-actions';
+      var copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'کپی مقدار';
+      copy.addEventListener('click', function () {
+        navigator.clipboard.writeText(entry.value)
+          .then(function () { setVaultStatus('مقدار در کلیپ‌بورد کپی شد.', false); })
+          .catch(function (error) { setVaultStatus('کپی انجام نشد: ' + error.message, true); });
+      });
+      var removeEntry = document.createElement('button');
+      removeEntry.type = 'button';
+      removeEntry.textContent = 'حذف';
+      removeEntry.addEventListener('click', function () {
+        var removed = vaultEntries.splice(index, 1);
+        saveVault().then(function () {
+          renderVault();
+          setVaultStatus('کلید از گاوصندوق حذف شد.', false);
+        }).catch(function (error) {
+          vaultEntries.splice(index, 0, removed[0]);
+          renderVault();
+          setVaultStatus('ذخیرهٔ تغییر انجام نشد: ' + error.message, true);
+        });
+      });
+      actions.append(copy, removeEntry);
+      row.append(label, actions);
+      container.append(row);
+    });
+  }
+
+  function setVaultStatus(message, isError) {
+    var status = document.getElementById('vault-status');
+    status.textContent = message;
+    status.classList.toggle('error', !!isError);
+  }
+
+  document.getElementById('vault-unlock-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var password = document.getElementById('vault-password').value;
+    var stored;
+    try {
+      stored = window.localStorage.getItem(vaultStorageKey);
+    } catch (error) {
+      setVaultStatus('ذخیره‌سازی محلی در دسترس نیست: ' + error.message, true);
+      return;
+    }
+    var initialize = !stored;
+    if (initialize && !window.confirm('گاوصندوق تازه ساخته شود؟ گذرواژه را در جای امن نگه دار؛ بازیابی آن ممکن نیست.')) return;
+    var setupVault = initialize
+      ? Promise.resolve().then(function () {
+        vaultSalt = window.crypto.getRandomValues(new Uint8Array(16));
+        return deriveVaultKey(password, vaultSalt);
+      }).then(function (key) {
+        vaultKey = key;
+        vaultEntries = [];
+        return saveVault();
+      })
+      : Promise.resolve().then(function () {
+        var parsed = JSON.parse(stored);
+        vaultSalt = base64ToBytes(parsed.salt);
+        return deriveVaultKey(password, vaultSalt).then(function (key) {
+          vaultKey = key;
+          return window.crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: base64ToBytes(parsed.iv) },
+            vaultKey,
+            base64ToBytes(parsed.ciphertext)
+          );
+        }).then(function (plaintext) {
+          vaultEntries = JSON.parse(new TextDecoder().decode(plaintext));
+          if (!Array.isArray(vaultEntries) || vaultEntries.some(function (entry) {
+            return !entry || typeof entry.label !== 'string' || typeof entry.value !== 'string';
+          })) throw new Error('ساختار اطلاعات گاوصندوق معتبر نیست.');
+        });
+      });
+    setupVault.then(function () {
+      document.getElementById('vault-password').value = '';
+      document.getElementById('vault-add-form').hidden = false;
+      document.getElementById('vault-lock').hidden = false;
+      document.getElementById('vault-unlock').hidden = true;
+      renderVault();
+      setVaultStatus(initialize ? 'گاوصندوق ساخته و رمزگذاری شد.' : 'گاوصندوق باز شد.', false);
+    }).catch(function () {
+      vaultKey = null;
+      vaultEntries = [];
+      setVaultStatus(initialize ? 'ساخت گاوصندوق ناموفق بود.' : 'گذرواژه نادرست است یا دادهٔ گاوصندوق آسیب دیده است.', true);
+    });
+  });
+
+  document.getElementById('vault-add-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var label = document.getElementById('vault-label').value.trim();
+    var value = document.getElementById('vault-value').value;
+    if (!label || !value || !vaultKey) return;
+    vaultEntries.push({ label: label, value: value });
+    saveVault().then(function () {
+      event.target.reset();
+      renderVault();
+      setVaultStatus('کلید به‌صورت رمزگذاری‌شده ذخیره شد.', false);
+    }).catch(function (error) {
+      vaultEntries.pop();
+      setVaultStatus('ذخیرهٔ گاوصندوق ناموفق بود: ' + error.message, true);
+    });
+  });
+
+  document.getElementById('vault-lock').addEventListener('click', function () {
+    vaultKey = null;
+    vaultSalt = null;
+    vaultEntries = [];
+    document.getElementById('vault-list').replaceChildren();
+    document.getElementById('vault-add-form').hidden = true;
+    document.getElementById('vault-lock').hidden = true;
+    document.getElementById('vault-unlock').hidden = false;
+    setVaultStatus('گاوصندوق قفل شد.', false);
+  });
+
+  function isHttpsUrl(value) {
+    try { return new URL(value).protocol === 'https:'; } catch (error) { return false; }
+  }
 })();

@@ -2,7 +2,7 @@
   'use strict';
 
   var KEY = 'hommahalli.ads.v1';
-  var CATEGORIES = ['digital', 'home', 'hobby', 'sport'];
+  var CATEGORIES = ['digital', 'home', 'hobby', 'sport', 'needs', 'exchange'];
   var STATUSES = ['pending', 'approved', 'rejected'];
   var SEED = [
     { id: 'demo-1', title: 'دوچرخهٔ شهری سبک و سالم', category: 'sport', location: 'تهران، مرکز شهر', price: 4850000, symbol: '🚲', color: '#e4eee1', tag: 'تمیز و سالم', status: 'approved', createdAt: 1 },
@@ -21,6 +21,7 @@
       typeof item.title === 'string' &&
       CATEGORIES.indexOf(item.category) !== -1 &&
       typeof item.location === 'string' &&
+      (item.imageUrl === undefined || (typeof item.imageUrl === 'string' && isHttpsUrl(item.imageUrl))) &&
       Number.isFinite(item.price) &&
       item.price >= 0 &&
       typeof item.symbol === 'string' &&
@@ -51,6 +52,10 @@
 
   function newId() {
     return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function isHttpsUrl(value) {
+    try { return new URL(value).protocol === 'https:'; } catch (error) { return false; }
   }
 
   root.HommahStore = {

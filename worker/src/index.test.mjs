@@ -33,6 +33,7 @@ function setup(initial = {}) {
       return Response.json({ record });
     }
     if (url.hostname === 'eitaayar.ir') return Response.json({ ok: true });
+    if (url.hostname === 'api.imgbb.com') return Response.json({ success: true });
     throw new Error('Unexpected mocked request');
   };
   return {
@@ -137,4 +138,66 @@ test('Eitaa token is used server-side and never returned in API output', async (
   assert.equal(payload.includes(secret), false);
   assert.equal(context.requests[1].url.hostname, 'eitaayar.ir');
   assert.equal(context.requests[1].url.pathname.includes(secret), true);
+});
+
+test('admin can test a specific configured Eitaa destination without exposing the token', async () => {
+  const context = setup({
+    settings: {
+      siteTitle: 'هم‌محله',
+      welcomeMessage: '',
+      eitaaLink: '',
+      eitaaChatId: '@test_channel',
+      eitaaGroupId: '',
+      eitaaToChannel: false,
+      eitaaToGroup: false,
+      notifyNewAds: false,
+      autoPostApproved: false
+    }
+  });
+  const response = await worker.fetch(request(
+    '/api/admin/integrations/eitaa/test',
+    'POST',
+    { target: 'channel' },
+    'Bearer a-secure-test-password'
+  ), context.env);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { connected: true, destinations: 1 });
+});
+
+test('imgbb integration test uses its secret server-side and reports no credential', async () => {
+  const context = setup();
+  context.env.IMGBB_API_KEY = 'test-imgbb-secret';
+  const response = await worker.fetch(request(
+    '/api/admin/integrations/imgbb/test',
+    'POST',
+    {},
+    'Bearer a-secure-test-password'
+  ), context.env);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { connected: true });
+  assert.equal(context.requests[0].url.searchParams.get('key'), 'test-imgbb-secret');
+});
+
+test('listing image URLs require HTTPS and expanded categories are accepted', async () => {
+  const context = setup();
+  const invalid = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'مورد نیاز',
+    category: 'needs',
+    location: 'شیراز',
+    price: 0,
+    imageUrl: 'http://example.com/image.jpg'
+  }), context.env);
+  assert.equal(invalid.status, 400);
+
+  const valid = await worker.fetch(request('/api/ads', 'POST', {
+    title: 'مورد نیاز',
+    category: 'needs',
+    location: 'شیراز',
+    price: 0,
+    imageUrl: 'https://example.com/image.jpg'
+  }), context.env);
+  assert.equal(valid.status, 201);
+  assert.equal((await valid.json()).ad.category, 'needs');
 });

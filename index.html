@@ -21,8 +21,10 @@
     </a>
     <nav class="main-nav" aria-label="ناوبری اصلی">
       <a class="nav-link active" href="#listings">آگهی‌ها</a>
+      <a class="nav-link" href="#featured">پربازدیدها</a>
       <a class="nav-link" href="#how-it-works">راهنما</a>
     </nav>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="تغییر پوسته">◐</button>
     <button class="button button-primary header-post" type="button" data-open-dialog>
       <span aria-hidden="true">＋</span>
       ثبت آگهی
@@ -67,7 +69,24 @@
         <button class="category-chip" type="button" data-category="home" aria-pressed="false"><span>⌂</span> خانه و زندگی</button>
         <button class="category-chip" type="button" data-category="hobby" aria-pressed="false"><span>✿</span> سرگرمی</button>
         <button class="category-chip" type="button" data-category="sport" aria-pressed="false"><span>◉</span> ورزش</button>
+        <button class="category-chip" type="button" data-category="needs" aria-pressed="false"><span>⌕</span> نیازمندی</button>
+        <button class="category-chip" type="button" data-category="exchange" aria-pressed="false"><span>⇄</span> معاوضه</button>
       </div>
+    </section>
+
+    <section class="featured-section" id="featured" aria-labelledby="featured-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">انتخاب‌های هم‌محله</p>
+          <h2 id="featured-title">آگهی‌های پربازدید</h2>
+        </div>
+        <div class="carousel-controls">
+          <button class="carousel-button" type="button" id="featured-prev" aria-label="آگهی قبلی">‹</button>
+          <button class="carousel-button" type="button" id="featured-next" aria-label="آگهی بعدی">›</button>
+        </div>
+      </div>
+      <div class="featured-track" id="featured-track" aria-live="polite"></div>
+      <p class="empty-state" id="featured-empty" hidden>هنوز آگهی تأییدشده‌ای برای نمایش وجود ندارد.</p>
     </section>
 
     <section class="listings-section" id="listings" aria-labelledby="listings-title">
@@ -121,6 +140,8 @@
             <option value="digital">دیجیتال</option>
             <option value="hobby">سرگرمی</option>
             <option value="sport">ورزش</option>
+            <option value="needs">نیازمندی</option>
+            <option value="exchange">معاوضه</option>
           </select>
         </div>
         <div>
@@ -130,8 +151,17 @@
       </div>
       <label class="field-label" for="listing-location">محدوده</label>
       <input class="field-input" id="listing-location" name="location" maxlength="40" required placeholder="مثلاً تهران، مرکز شهر">
-      <button class="button button-primary submit-listing" type="submit">نمایش آگهی در همین صفحه</button>
+      <label class="field-label" for="listing-image">پیوند عکس (اختیاری)</label>
+      <input class="field-input" id="listing-image" name="imageUrl" type="url" inputmode="url" placeholder="https://...">
+      <button class="button button-primary submit-listing" type="submit">ثبت آگهی برای بررسی</button>
     </form>
   </dialog>
+  <nav class="mobile-nav" aria-label="ناوبری سریع">
+    <a href="#" aria-label="خانه">⌂<span>خانه</span></a>
+    <a href="#listings" aria-label="آگهی‌ها">▦<span>آگهی‌ها</span></a>
+    <button type="button" data-open-dialog aria-label="ثبت آگهی">＋<span>ثبت آگهی</span></button>
+    <a href="#featured" aria-label="پربازدیدها">✦<span>پربازدیدها</span></a>
+    <a href="admin.html" aria-label="پنل مدیریت">☷<span>مدیریت</span></a>
+  </nav>
 </body>
 </html>
