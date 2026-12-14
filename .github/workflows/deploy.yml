@@ -5,8 +5,20 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Worker tests
+        run: node --test worker/src/index.test.mjs
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,3 +27,6 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: "385bc73e85a73182017df68726439e1e"
+          workingDirectory: worker
+          wranglerVersion: "4.173.1"
